@@ -2,8 +2,11 @@ package mcphandler
 
 import (
 	"context"
-	"github.com/anvh2/agent-dock/internal/service/workspace"
 	"log/slog"
+
+	"github.com/anvh2/agent-dock/internal/service/workspace"
+	"github.com/anvh2/agent-dock/internal/service/execution"
+	"github.com/anvh2/agent-dock/internal/service/policy"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -16,7 +19,7 @@ type ReadOutput struct {
 	Content string `json:"content"`
 }
 
-func Register(server *mcp.Server, ws *workspace.Workspace) {
+func Register(server *mcp.Server, ws *workspace.Workspace, runner *execution.Service) {
 	tool := &mcp.Tool{
 		Name: "read_file",
 		Description: "Read a regular file within the authorized workspace.",
@@ -26,4 +29,11 @@ func Register(server *mcp.Server, ws *workspace.Workspace) {
 		slog.Info("workspace read", "success", err == nil)
 		return nil, ReadOutput{Content: content}, err
 	})
+	for _, operation := range []policy.Command{policy.CommandGitStatus, policy.CommandGitDiff} {
+		mcp.AddTool(server, &mcp.Tool{Name: string(operation), Description: "Inspect the trusted local Git workspace."}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, execution.Result, error) {
+			result, err := runner.Run(ctx, operation)
+			slog.Info("command execution", "operation", operation, "exit_code", result.ExitCode, "success", err == nil && result.ExitCode == 0)
+			return nil, result, err
+		})
+	}
 }

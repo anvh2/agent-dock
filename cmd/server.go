@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/anvh2/agent-dock/config"
+	"github.com/anvh2/agent-dock/internal/service/execution"
 	mcphandler "github.com/anvh2/agent-dock/internal/handler/mcp"
 	"github.com/anvh2/agent-dock/internal/service/workspace"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -21,6 +22,6 @@ func runServer(ctx context.Context, args []string) error {
 	defer ws.Close()
 
 	server := mcp.NewServer(&mcp.Implementation{Name: "agent-dock", Version: "0.1.0"}, nil)
-	mcphandler.Register(server, ws)
+	mcphandler.Register(server, ws, execution.New(cfg.Workspace))
 	return server.Run(ctx, &mcp.StdioTransport{})
 }
