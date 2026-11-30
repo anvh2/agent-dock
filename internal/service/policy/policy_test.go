@@ -1,4 +1,4 @@
-package dock
+package policy
 
 import "testing"
 
