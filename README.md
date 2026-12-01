@@ -45,3 +45,16 @@ Agent Dock does not manage agents, issues, knowledge, or orchestration. Remote H
 - [ ] ChatGPT and independent MCP client acceptance
 
 Engineering standards: [engineering-knowledge](https://github.com/anvh2/engineering-knowledge).
+
+## Experimental HTTP transport (Phase A)
+
+HTTP is loopback-only and exposes read-only tools. Set a strong token in the environment. Do not expose a workspace containing secrets. Read-only access is not a confidentiality sandbox.
+
+```sh
+export AGENT_DOCK_TOKEN="$(openssl rand -hex 32)"
+go mod tidy
+make check
+make run-http WORKSPACE="$HOME/agent-dock-sandbox"
+```
+
+Endpoint: http://127.0.0.1:8080/mcp. Clients must send Authorization: Bearer with the configured token. Browser Origin headers are rejected. A future Cloudflare tunnel must preserve authentication and rewrite the origin Host to 127.0.0.1:8080. OAuth, remote writes, command execution, and ChatGPT acceptance are not enabled or verified in Phase A.

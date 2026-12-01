@@ -19,9 +19,8 @@ type ReadOutput struct {
 	Content string `json:"content"`
 }
 
-func Register(server *mcp.Server, ws *workspace.Workspace, runner *execution.Service) {
-	registerDiscovery(server, ws)
-	registerExecution(server, runner)
+func RegisterReadOnly(server *mcp.Server, ws *workspace.Workspace) {
+	registerDiscovery(server, ws, false)
 	tool := &mcp.Tool{
 		Name: "read_file",
 		Description: "Read a regular file within the authorized workspace.",
@@ -31,6 +30,12 @@ func Register(server *mcp.Server, ws *workspace.Workspace, runner *execution.Ser
 		slog.Info("workspace read", "success", err == nil)
 		return nil, ReadOutput{Content: content}, err
 	})
+}
+
+func Register(server *mcp.Server, ws *workspace.Workspace, runner *execution.Service) {
+	RegisterReadOnly(server, ws)
+	registerCreate(server, ws)
+	registerExecution(server, runner)
 	for _, operation := range []policy.Command{policy.CommandGitStatus, policy.CommandGitDiff} {
 		mcp.AddTool(server, &mcp.Tool{Name: string(operation), Description: "Inspect the trusted local Git workspace."}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, execution.Result, error) {
 			result, err := runner.Run(ctx, operation)
