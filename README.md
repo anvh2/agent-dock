@@ -32,7 +32,7 @@ flowchart TD
 
 ## Boundaries
 
-Agent Dock does not manage agents, issues, knowledge, or orchestration. Remote HTTP access is a target, not an enabled feature until authentication and execution isolation are verified. Local command execution is not a security sandbox.
+Agent Dock does not manage agents, issues, knowledge, or orchestration. Experimental HTTP access is authenticated and read-only; remote execution remains disabled. Local command execution is not a security sandbox.
 
 ## Delivery checklist
 
@@ -57,4 +57,64 @@ make check
 make run-http WORKSPACE="$HOME/agent-dock-sandbox"
 ```
 
-Endpoint: http://127.0.0.1:8080/mcp. Clients must send Authorization: Bearer with the configured token. Browser Origin headers are rejected. A future Cloudflare tunnel must preserve authentication and rewrite the origin Host to 127.0.0.1:8080. OAuth, remote writes, command execution, and ChatGPT acceptance are not enabled or verified in Phase A.
+Endpoint: http://127.0.0.1:8080/mcp. Clients must send Authorization: Bearer with the configured token. Browser Origin headers are rejected. Cloudflare Tunnel must preserve authentication and rewrite the origin Host to 127.0.0.1:8080. OAuth, remote writes, command execution, and ChatGPT acceptance are not enabled or verified in Phase A.
+
+## Cloudflare named tunnel (Phase B)
+
+Prerequisites: Go toolchain compatible with go.mod, Homebrew on macOS (or install cloudflared separately), a Cloudflare account and a DNS zone managed by Cloudflare. Use a dedicated hostname, e.g. dock.example.com. No inbound port forwarding is needed.
+
+### One-time setup
+
+```sh
+make setup
+cloudflared tunnel login
+make tunnel-create
+```
+
+Copy the tunnel UUID printed by cloudflared. Create ~/.cloudflared/agent-dock.yml using the example below, replacing UUID, absolute home directory and hostname. Keep credentials outside the repository.
+
+```yaml
+tunnel: YOUR_TUNNEL_UUID
+credentials-file: /Users/YOUR_USER/.cloudflared/YOUR_TUNNEL_UUID.json
+ingress:
+  - hostname: dock.example.com
+    path: ^/mcp$
+    service: http://127.0.0.1:8080
+    originRequest:
+      httpHostHeader: 127.0.0.1:8080
+  - service: http_status:404
+```
+
+```sh
+chmod 600 ~/.cloudflared/agent-dock.yml
+make tunnel-route HOSTNAME_MCP=dock.example.com
+```
+
+### Start the server and tunnel
+
+Terminal 1 (use a disposable workspace):
+
+```sh
+export AGENT_DOCK_TOKEN="$(openssl rand -hex 32)"
+make run-http WORKSPACE="$HOME/agent-dock-sandbox"
+```
+
+Terminal 2:
+
+```sh
+make tunnel
+```
+
+Terminal 3:
+
+```sh
+make tunnel-check HOSTNAME_MCP=dock.example.com
+```
+
+Expected: HTTP 401. This verifies routing and rejection only, not an authenticated MCP session. For a trusted MCP client configure the Streamable HTTP endpoint https://dock.example.com/mcp and Authorization: Bearer <token>. Transfer the token securely from the server environment; never paste it into chat or commit it. Restarting with a new token requires updating the client.
+
+ChatGPT custom MCP compatibility is not yet established: if the client cannot send a static Bearer token, implement MCP-compatible OAuth before connecting. Do not choose No Auth or disable the middleware to work around this. Cloudflare Access service tokens are not a substitute for MCP client authentication.
+
+Troubleshooting: 403 indicates Host/Origin rejection; verify httpHostHeader matches LISTEN. 401 indicates missing/invalid token. 502 usually indicates the local server is not reachable. If using a different LISTEN, update both service and httpHostHeader. Stop the tunnel with Ctrl-C when not needed. Do not expose company repositories, credentials or private data; HTTP currently allows reading files within the selected workspace. Named tunnel provisioning and live ChatGPT acceptance require the owner's account and machine.
+
+Cloudflare documentation: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/
