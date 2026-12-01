@@ -1,0 +1,18 @@
+# M2 — Multi-workspace management
+
+## Design
+One gateway, multiple owner-registered canonical repository roots. Every scoped request must carry a workspace ID. No mutable global selection. Registry changes are local CLI operations, not remote MCP operations.
+
+SQLite is the durable registry. Separate workspace authorization grants from registration; registering a workspace does not authorize existing OAuth sessions. Bind grants to client/session and explicit capabilities. Reject unknown or unauthorized IDs before opening files or starting processes. Never expose arbitrary command arguments or remote file writes in M2.
+
+## Delivery
+- [x] M2-01: Registry foundation and canonical root validation.
+- [x] M2-02: Local add/list/remove CLI foundation.
+- [ ] M2-03: Authorized MCP discovery.
+- [ ] M2-04: Scoped file and Git operations.
+- [ ] M2-05: Scoped execution and per-root serialization.
+- [ ] M2-06: Explicit OAuth workspace grants and revocation.
+- [ ] M2-07: Durable execution audit.
+- [ ] M2-08: Integration and live acceptance.
+
+Until authorization is implemented, the registry is not connected to HTTP tools. Existing single-workspace behavior is unchanged. Do not use repository registration as an implicit grant. Remote Git pull acceptance from M1 remains outstanding.
