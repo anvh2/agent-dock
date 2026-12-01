@@ -22,6 +22,6 @@ func runServer(ctx context.Context, args []string) error {
 	defer ws.Close()
 
 	server := mcp.NewServer(&mcp.Implementation{Name: "agent-dock", Version: "0.1.0"}, nil)
-	mcphandler.Register(server, ws, execution.New(cfg.Workspace))
+	mcphandler.Register(server, ws, execution.New(cfg.Workspace, cfg.EnableGoTests))
 	return server.Run(ctx, &mcp.StdioTransport{})
 }

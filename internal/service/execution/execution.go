@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/anvh2/agent-dock/internal/service/policy"
@@ -21,23 +23,52 @@ type Result struct {
 
 type Service struct {
 	dir string
+	goTests bool
 }
 
-func New(dir string) *Service {
-	return &Service{dir: dir}
+func New(dir string, enableGoTests ...bool) *Service {
+	return &Service{dir: dir, goTests: len(enableGoTests) > 0 && enableGoTests[0]}
 }
 
 func (s *Service) Run(ctx context.Context, operation policy.Command) (Result, error) {
-	args, err := operation.Arguments()
+	var (
+		binary = "git"
+		timeout = 15*time.Second
+		args []string
+		err error
+	)
+	if operation == "go_test" || operation == "go_build" {
+		if !s.goTests {
+			return Result{}, errors.New("Go execution is disabled")
+		}
+		binary = "go"
+		timeout = 120*time.Second
+		args = []string{"test", "./..."}
+		if operation == "go_build" {
+			args = []string{"build", "./..."}
+		}
+	} else {
+		args, err = operation.Arguments()
+		if err != nil {
+			return Result{}, err
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	executable, err := exec.LookPath(binary)
 	if err != nil {
 		return Result{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-
-	cmd := exec.CommandContext(ctx, "git", args...)
+	if !filepath.IsAbs(executable) {
+		return Result{}, errors.New("absolute executable required")
+	}
+	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.Dir = s.dir
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"}
+	if binary == "go" {
+		cmd.Env = []string{"PATH="+os.Getenv("PATH"), "HOME="+os.Getenv("HOME"), "GOCACHE="+os.Getenv("GOCACHE"), "GOPROXY=off", "GOTOOLCHAIN=local", "GOWORK=off", "GOENV=off"}
+	}
 	cmd.WaitDelay = time.Second
 	output := &limitedOutput{}
 	cmd.Stdout = output

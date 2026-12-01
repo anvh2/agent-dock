@@ -8,6 +8,7 @@ import (
 type Config struct {
 	Workspace string
 	Transport string
+	EnableGoTests bool
 }
 
 func Parse(args []string) (Config, error) {
@@ -15,6 +16,7 @@ func Parse(args []string) (Config, error) {
 	flags := flag.NewFlagSet("server", flag.ContinueOnError)
 	flags.StringVar(&cfg.Workspace, "workspace", "", "Authorized workspace directory")
 	flags.StringVar(&cfg.Transport, "transport", "stdio", "MCP transport")
+	flags.BoolVar(&cfg.EnableGoTests, "enable-go-tests", false, "Allow trusted repository Go build and tests (arbitrary code execution)")
 	if err := flags.Parse(args); err != nil {
 		return cfg, err
 	}
