@@ -82,7 +82,10 @@ func (r *Registry) Add(id,path string) error {
  for rows.Next(){
   var existing string
   if err=rows.Scan(&existing);err!=nil{rows.Close();return err}
-  if overlaps(existing,root)||overlaps(root,existing){rows.Close();return errors.New("workspace roots overlap")}
+  existingInfo,statErr:=os.Stat(existing)
+  rootInfo,rootErr:=os.Stat(root)
+  if statErr!=nil || rootErr!=nil {rows.Close();return errors.New("registered workspace unavailable; remove stale registration first")}
+  if os.SameFile(existingInfo,rootInfo)||overlaps(existing,root)||overlaps(root,existing){rows.Close();return errors.New("workspace roots overlap")}
  }
  err=rows.Err()
  rows.Close()

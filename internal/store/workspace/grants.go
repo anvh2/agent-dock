@@ -88,7 +88,7 @@ func (r *Registry) AuthorizedIDs(p Principal)([]string,error){
 func (r *Registry) BindSession(p Principal,id string,c Capability) error {
  if !p.valid() || p.SessionID=="" || !validID.MatchString(id) || !c.valid(){return ErrForbidden}
  result,err:=r.db.Exec("INSERT INTO workspace_session_grants(workspace_id,issuer,client_id,session_id,capability) SELECT workspace_id,issuer,client_id,?,capability FROM workspace_grants WHERE workspace_id=? AND issuer=? AND client_id=? AND capability=? ON CONFLICT DO NOTHING",p.SessionID,id,p.Issuer,p.ClientID,c)
- if err!=nil{return err};n,err:=result.RowsAffected();if err!=nil{return err};if n==0{return ErrForbidden};return nil
+ if err!=nil{return err};n,err:=result.RowsAffected();if err!=nil{return err};if n==0{var exists int;err=r.db.QueryRow("SELECT 1 FROM workspace_session_grants s JOIN workspace_grants g ON s.workspace_id=g.workspace_id AND s.issuer=g.issuer AND s.client_id=g.client_id AND s.capability=g.capability WHERE s.workspace_id=? AND s.issuer=? AND s.client_id=? AND s.session_id=? AND s.capability=?",id,p.Issuer,p.ClientID,p.SessionID,c).Scan(&exists);if errors.Is(err,sql.ErrNoRows){return ErrForbidden};return err};return nil
 }
 func (r *Registry) UnbindSession(p Principal,id string,c Capability) error {
  if !p.valid() || p.SessionID=="" || !validID.MatchString(id) || !c.valid(){return ErrForbidden}

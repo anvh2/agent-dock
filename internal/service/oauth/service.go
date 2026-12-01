@@ -46,6 +46,7 @@ func NewPersistent(owner string,db *sql.DB) (*Service,error) {
  if err!=nil {return nil,err}
  s.db=db
  if err=ensureSessionIDs(db);err!=nil{return nil,err}
+ if _,err=db.Exec("DELETE FROM oauth_sessions WHERE session_expires_at <= ?",time.Now().UnixNano());err!=nil{return nil,err}
  rows,err:=db.Query("SELECT refresh_hash,client_id,access_hash,access_expires_at,session_expires_at,session_id FROM oauth_sessions WHERE session_expires_at > ?",time.Now().UnixNano())
  if err!=nil {return nil,err}
  defer rows.Close()
