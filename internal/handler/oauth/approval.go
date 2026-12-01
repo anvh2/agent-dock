@@ -61,5 +61,6 @@ func (h *Handler) decide(w http.ResponseWriter,r *http.Request) {
  if code!="" { q.Set("code",code) } else { q.Set("error","access_denied") }
  if req.State!="" { q.Set("state",req.State) }
  target.RawQuery=q.Encode()
+ log.Print("oauth approval completed: redirecting to registered callback")
  http.Redirect(w,r,strings.TrimSpace(target.String()),http.StatusSeeOther)
 }

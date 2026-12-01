@@ -23,6 +23,7 @@ type Request struct {
 type grant struct {
  request Request
  expires time.Time
+ approvalID string
 }
 
 type Service struct {
@@ -81,12 +82,16 @@ func (s *Service) Approve(id, owner string) (string, Request, error) {
  defer s.mu.Unlock()
  now := time.Now()
  g, ok := s.pending[id]
- if !ok || !now.Before(g.expires) { return "", Request{}, ErrInvalidGrant }
+ if !ok || !now.Before(g.expires) {
+  for code,approved:=range s.codes { if approved.approvalID==id && now.Before(approved.expires) { return code,approved.request,nil } }
+  return "", Request{}, ErrInvalidGrant
+ }
  for k,v := range s.codes { if !now.Before(v.expires) { delete(s.codes,k) } }
  if len(s.codes) >= 128 { return "", Request{}, errors.New("too many outstanding codes") }
  delete(s.pending,id)
  code := randomID()
  g.expires = now.Add(time.Minute)
+ g.approvalID = id
  s.codes[code] = g
  return code,g.request,nil
 }
