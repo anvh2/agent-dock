@@ -19,6 +19,7 @@ type Config struct {
  OwnerSecret string
  GitURL string
  GitBranch string
+ MultiWorkspace bool
 }
 
 func Parse(args []string) (Config, error) {
@@ -30,6 +31,7 @@ func Parse(args []string) (Config, error) {
 	flags.StringVar(&cfg.Listen, "listen", "127.0.0.1:8080", "HTTP loopback address")
 	flags.StringVar(&cfg.GitURL,"git-url","","Trusted HTTPS GitHub repository URL for synchronization")
  flags.StringVar(&cfg.GitBranch,"git-branch","","Trusted branch for synchronization")
+ flags.BoolVar(&cfg.MultiWorkspace,"multi-workspace",false,"Enable OAuth-only scoped workspace tools")
  cfg.Token = os.Getenv("AGENT_DOCK_TOKEN")
  cfg.PublicURL = os.Getenv("AGENT_DOCK_PUBLIC_URL")
  cfg.OwnerSecret = os.Getenv("AGENT_DOCK_OWNER_SECRET")
@@ -40,7 +42,8 @@ func Parse(args []string) (Config, error) {
 }
 
 func (c Config) Validate() error {
-	if c.Workspace == "" {
+	if c.MultiWorkspace && (c.Transport!="http" || c.PublicURL=="" || c.EnableGoTests || c.GitURL!="" || c.GitBranch!="") {return errors.New("multi-workspace requires OAuth HTTP and per-workspace execution settings")}
+ if c.Workspace == "" {
 		return errors.New("workspace is required")
 	}
 	if c.Transport != "stdio" && c.Transport != "http" {

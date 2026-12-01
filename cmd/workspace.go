@@ -11,6 +11,7 @@ import (
 )
 
 func runWorkspace(args []string) error {
+ if len(args)>0 && args[0]=="sessions"{return listWorkspaceSessions(args[1:])}
  if len(args)==0{return errors.New("usage: agent-dock workspace add ID PATH | list | remove ID | grant/revoke ID ISSUER CLIENT_ID CAPABILITY")}
  dir,err:=os.UserConfigDir()
  if err!=nil{return err}

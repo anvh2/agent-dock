@@ -15,7 +15,11 @@ func runServer(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	ws, err := workspace.Open(cfg.Workspace)
+	if cfg.MultiWorkspace {
+ server:=mcp.NewServer(&mcp.Implementation{Name:"agent-dock",Version:"0.2.0"},nil)
+ return runHTTP(ctx,cfg,server)
+ }
+ ws, err := workspace.Open(cfg.Workspace)
 	if err != nil {
 		return err
 	}

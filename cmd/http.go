@@ -16,6 +16,8 @@ import (
  oauthservice "github.com/anvh2/agent-dock/internal/service/oauth"
  workspaceauth "github.com/anvh2/agent-dock/internal/service/workspaceauth"
  workspacestore "github.com/anvh2/agent-dock/internal/store/workspace"
+ mcphandler "github.com/anvh2/agent-dock/internal/handler/mcp"
+ "github.com/anvh2/agent-dock/internal/service/execution"
 	"time"
 
 	"github.com/anvh2/agent-dock/config"
@@ -95,11 +97,26 @@ func runHTTP(ctx context.Context, cfg config.Config, server *mcp.Server) error {
  registry,err:=oauthservice.NewPersistentRegistry(oauthDB)
  if err!=nil{return err}
  permissions:="Git status, log and diff; no direct file editing"
+ if cfg.MultiWorkspace {
+  wsRegistry,e:=workspacestore.Open(filepath.Join(stateDir,"workspaces.sqlite"))
+  if e!=nil{return e}
+  defer wsRegistry.Close()
+  mcphandler.RegisterScopedRead(server,wsRegistry)
+  mcphandler.RegisterScopedExecution(server,execution.NewScoped(wsRegistry))
+  permissions="Only explicitly owner-bound workspace and session capabilities; no direct file editing"
+ }
  if cfg.GitURL!="" {permissions+="; fast-forward Git synchronization from "+cfg.GitURL+" branch "+cfg.GitBranch}
  if cfg.EnableGoTests {permissions+="; Go build, test and vet (trusted code execution)"}
  oauthhandler.New(registry,grants,cfg.PublicURL,cfg.Workspace,permissions).RegisterRoutes(mux)
  }
- mux.Handle("/mcp",authenticatedHandler(cfg.Token,cfg.Listen,cfg.PublicURL,grants,handler))
+ var endpoint http.Handler=handler
+ if cfg.MultiWorkspace {
+  endpoint=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+   if _,err:=workspaceauth.Principal(r.Context());err!=nil{http.Error(w,"OAuth session required",http.StatusForbidden);return}
+   handler.ServeHTTP(w,r)
+  })
+ }
+ mux.Handle("/mcp",authenticatedHandler(cfg.Token,cfg.Listen,cfg.PublicURL,grants,endpoint))
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){

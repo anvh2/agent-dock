@@ -32,3 +32,7 @@ Owner CLI configures trusted Git URL/branch and Go opt-in per workspace. Fixed G
 ## Session and audit foundation
 
 Stable OAuth session IDs survive refresh and restart. Existing databases receive IDs on startup. Local owner binding requires an existing client capability and explicit session ID. Scoped middleware rejects missing session identity. Execution writes a RUNNING audit row before launching and finalizes status/exit code afterward; interrupted rows remain RUNNING for future reconciliation. No command output or token is stored. Session discovery CLI, server wiring, atomic authorization checks and integration validation remain pending.
+
+## Opt-in integration
+
+Start HTTP with `--multi-workspace` and the same legacy `--workspace` value and OAuth issuer to preserve the existing OAuth database fingerprint. Do not pass legacy Git or Go execution flags. Only scoped tools are registered; static bearer requests are denied. Use `workspace sessions LEGACY_WORKSPACE ISSUER` to list non-secret session identifiers, then grant and bind capabilities locally. Session/client authorization is checked in a single SQL query. Refresh rotation now persists the stable session ID. Live SDK context propagation, build/tests, crash recovery and security review remain pending. Do not deploy this draft as production.

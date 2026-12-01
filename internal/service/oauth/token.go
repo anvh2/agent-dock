@@ -76,7 +76,7 @@ func (s *Service) Refresh(client,refresh string) (Tokens,error) {
   if v.expires.Before(accessExpiry){accessExpiry=v.expires}
   nextKey:=sha256.Sum256([]byte(nextRefresh))
   next:=session{client:client,id:v.id,access:sha256.Sum256([]byte(access)),accessExpiry:accessExpiry,expires:v.expires}
-  if _,err=tx.Exec("INSERT INTO oauth_sessions(refresh_hash,client_id,access_hash,access_expires_at,session_expires_at) VALUES(?,?,?,?,?)",nextKey[:],next.client,next.access[:],accessExpiry.UnixNano(),v.expires.UnixNano());err!=nil{return Tokens{},err}
+  if _,err=tx.Exec("INSERT INTO oauth_sessions(refresh_hash,client_id,access_hash,access_expires_at,session_expires_at,session_id) VALUES(?,?,?,?,?,?)",nextKey[:],next.client,next.access[:],accessExpiry.UnixNano(),v.expires.UnixNano(),next.id);err!=nil{return Tokens{},err}
   if err=tx.Commit();err!=nil{return Tokens{},err}
   delete(s.sessions,key)
   s.sessions[nextKey]=next
