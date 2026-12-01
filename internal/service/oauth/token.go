@@ -2,6 +2,8 @@ package oauth
 
 import (
  "crypto/sha256"
+ "errors"
+ oauthstore "github.com/anvh2/agent-dock/internal/store/oauth"
  "time"
 )
 
@@ -23,15 +25,14 @@ type session struct {
  expires time.Time
 }
 
-func (s *Service) saveSession(key [32]byte,v session) error {
- if s.db==nil{return nil}
- _,err:=s.db.Exec("INSERT INTO oauth_sessions(refresh_hash,client_id,access_hash,access_expires_at,session_expires_at,session_id) VALUES(?,?,?,?,?,?)",key[:],v.client,v.access[:],v.accessExpiry.UnixNano(),v.expires.UnixNano(),v.id)
- return err
+func persistedSession(key [32]byte,v session)oauthstore.Session{
+ return oauthstore.Session{RefreshHash:key,ClientID:v.client,ID:v.id,AccessHash:v.access,AccessExpiry:v.accessExpiry,Expires:v.expires}
 }
-func (s *Service) deleteSession(key [32]byte) error {
- if s.db==nil{return nil}
- _,err:=s.db.Exec("DELETE FROM oauth_sessions WHERE refresh_hash=?",key[:])
- return err
+func(s *Service) saveSession(key [32]byte,v session)error{
+ if s.store==nil{return nil};return s.store.Save(persistedSession(key,v))
+}
+func(s *Service) deleteSession(key [32]byte)error{
+ if s.store==nil{return nil};return s.store.Delete(key)
 }
 
 func (s *Service) issue(client string, expiry time.Time) (Tokens,error) {
@@ -62,22 +63,15 @@ func (s *Service) Refresh(client,refresh string) (Tokens,error) {
  key:=sha256.Sum256([]byte(refresh))
  v,ok:=s.sessions[key]
  if !ok || v.client!=client || !time.Now().Before(v.expires) { return Tokens{},ErrInvalidGrant }
- if s.db!=nil {
-  // A single transaction makes rotation durable and prevents reuse across restarts.
-  tx,err:=s.db.Begin()
-  if err!=nil{return Tokens{},err}
-  defer tx.Rollback()
-  result,err:=tx.Exec("DELETE FROM oauth_sessions WHERE refresh_hash=? AND client_id=?",key[:],client)
-  if err!=nil{return Tokens{},err}
-  affected,err:=result.RowsAffected()
-  if err!=nil || affected!=1 {return Tokens{},ErrInvalidGrant}
+ if s.store!=nil {
   access,nextRefresh:=randomID(),randomID()
   accessExpiry:=time.Now().Add(accessTTL)
   if v.expires.Before(accessExpiry){accessExpiry=v.expires}
   nextKey:=sha256.Sum256([]byte(nextRefresh))
   next:=session{client:client,id:v.id,access:sha256.Sum256([]byte(access)),accessExpiry:accessExpiry,expires:v.expires}
-  if _,err=tx.Exec("INSERT INTO oauth_sessions(refresh_hash,client_id,access_hash,access_expires_at,session_expires_at,session_id) VALUES(?,?,?,?,?,?)",nextKey[:],next.client,next.access[:],accessExpiry.UnixNano(),v.expires.UnixNano(),next.id);err!=nil{return Tokens{},err}
-  if err=tx.Commit();err!=nil{return Tokens{},err}
+  if err:=s.store.Rotate(key,persistedSession(nextKey,next));err!=nil{
+   if errors.Is(err,oauthstore.ErrRotationConflict){return Tokens{},ErrInvalidGrant};return Tokens{},err
+  }
   delete(s.sessions,key)
   s.sessions[nextKey]=next
   return Tokens{AccessToken:access,RefreshToken:nextRefresh,TokenType:"Bearer",ExpiresIn:int(time.Until(accessExpiry).Seconds())},nil
