@@ -24,6 +24,7 @@ func runServer(ctx context.Context, args []string) error {
 	server := mcp.NewServer(&mcp.Implementation{Name: "agent-dock", Version: "0.1.0"}, nil)
 	if cfg.Transport == "http" {
 		mcphandler.RegisterReadOnly(server, ws)
+ mcphandler.RegisterRemoteExecution(server,execution.NewRemote(cfg.Workspace,cfg.GitURL,cfg.GitBranch,cfg.EnableGoTests),cfg.GitURL!="",cfg.EnableGoTests)
 		return runHTTP(ctx, cfg, server)
 	}
 	mcphandler.Register(server, ws, execution.New(cfg.Workspace, cfg.EnableGoTests))

@@ -14,11 +14,13 @@ type Handler struct {
  grants *service.Service
  issuer string
  workspace string
+ permissions string
 }
 
 func New(registry *service.Registry, grants *service.Service, issuer string, workspace ...string) *Handler {
  h:= &Handler{registry:registry,grants:grants,issuer:strings.TrimRight(issuer,"/")}
  if len(workspace)>0 { h.workspace=workspace[0] }
+ if len(workspace)>1 {h.permissions=workspace[1]}
  return h
 }
 

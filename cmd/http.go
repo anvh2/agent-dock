@@ -51,7 +51,10 @@ func runHTTP(ctx context.Context, cfg config.Config, server *mcp.Server) error {
  var err error
  grants,err=oauthservice.New(cfg.OwnerSecret)
  if err!=nil { return err }
- oauthhandler.New(oauthservice.NewRegistry(),grants,cfg.PublicURL,cfg.Workspace).RegisterRoutes(mux)
+ permissions:="Git status, log and diff; no direct file editing"
+ if cfg.GitURL!="" {permissions+="; fast-forward Git synchronization from "+cfg.GitURL+" branch "+cfg.GitBranch}
+ if cfg.EnableGoTests {permissions+="; Go build, test and vet (trusted code execution)"}
+ oauthhandler.New(oauthservice.NewRegistry(),grants,cfg.PublicURL,cfg.Workspace,permissions).RegisterRoutes(mux)
  }
  mux.Handle("/mcp",authenticatedHandler(cfg.Token,cfg.Listen,cfg.PublicURL,grants,handler))
 	srv := &http.Server{

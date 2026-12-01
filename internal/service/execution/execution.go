@@ -37,13 +37,14 @@ func (s *Service) Run(ctx context.Context, operation policy.Command) (Result, er
 		args []string
 		err error
 	)
-	if operation == "go_test" || operation == "go_build" {
+	if operation == "go_test" || operation == "go_build" || operation == "go_vet" {
 		if !s.goTests {
 			return Result{}, errors.New("Go execution is disabled")
 		}
 		binary = "go"
 		timeout = 120*time.Second
 		args = []string{"test", "./..."}
+		if operation == "go_vet" { args = []string{"vet","./..."} }
 		if operation == "go_build" {
 			args = []string{"build", "./..."}
 		}
@@ -53,7 +54,11 @@ func (s *Service) Run(ctx context.Context, operation policy.Command) (Result, er
 			return Result{}, err
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	return s.run(ctx,binary,args,timeout)
+}
+
+func (s *Service) run(ctx context.Context,binary string,args []string,timeout time.Duration) (Result,error) {
+ ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	executable, err := exec.LookPath(binary)
@@ -65,7 +70,7 @@ func (s *Service) Run(ctx context.Context, operation policy.Command) (Result, er
 	}
 	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.Dir = s.dir
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"}
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/dev/null", "GIT_CONFIG_KEY_1=protocol.file.allow", "GIT_CONFIG_VALUE_1=never"}
 	if binary == "go" {
 		cmd.Env = []string{"PATH="+os.Getenv("PATH"), "HOME="+os.Getenv("HOME"), "GOCACHE="+os.Getenv("GOCACHE"), "GOPROXY=off", "GOTOOLCHAIN=local", "GOWORK=off", "GOENV=off"}
 	}

@@ -17,6 +17,8 @@ type Config struct {
 	Token string
  PublicURL string
  OwnerSecret string
+ GitURL string
+ GitBranch string
 }
 
 func Parse(args []string) (Config, error) {
@@ -26,7 +28,9 @@ func Parse(args []string) (Config, error) {
 	flags.StringVar(&cfg.Transport, "transport", "stdio", "MCP transport")
 	flags.BoolVar(&cfg.EnableGoTests, "enable-go-tests", false, "Allow trusted repository Go build and tests (arbitrary code execution)")
 	flags.StringVar(&cfg.Listen, "listen", "127.0.0.1:8080", "HTTP loopback address")
-	cfg.Token = os.Getenv("AGENT_DOCK_TOKEN")
+	flags.StringVar(&cfg.GitURL,"git-url","","Trusted HTTPS GitHub repository URL for synchronization")
+ flags.StringVar(&cfg.GitBranch,"git-branch","","Trusted branch for synchronization")
+ cfg.Token = os.Getenv("AGENT_DOCK_TOKEN")
  cfg.PublicURL = os.Getenv("AGENT_DOCK_PUBLIC_URL")
  cfg.OwnerSecret = os.Getenv("AGENT_DOCK_OWNER_SECRET")
 	if err := flags.Parse(args); err != nil {
@@ -55,9 +59,13 @@ func (c Config) Validate() error {
  if err!=nil || u.Scheme!="https" || u.Hostname()=="" || u.User!=nil || u.Path!="" || u.RawQuery!="" || u.Fragment!="" || u.ForceQuery { return errors.New("AGENT_DOCK_PUBLIC_URL must be an HTTPS origin without trailing slash") }
  if len(c.OwnerSecret)<32 || c.OwnerSecret==c.Token || strings.ContainsAny(c.OwnerSecret," \t\r\n") { return errors.New("OAuth requires a separate owner secret of at least 32 characters") }
  }
- if c.EnableGoTests {
-			return errors.New("HTTP execution is not enabled")
-		}
+ if (c.GitURL=="") != (c.GitBranch=="") { return errors.New("git-url and git-branch must be configured together") }
+ if c.GitURL!="" {
+  u,err:=url.Parse(c.GitURL)
+  if err!=nil || u.Scheme!="https" || u.Host!="github.com" || u.User!=nil || u.RawQuery!="" || u.Fragment!="" || !strings.HasSuffix(u.Path,".git") || strings.ContainsAny(u.Path," \t\r\n") { return errors.New("trusted Git URL must be an HTTPS github.com repository ending in .git") }
+  if strings.HasPrefix(c.GitBranch,"-") || strings.ContainsAny(c.GitBranch," \t\r\n:~^?*[\\") || strings.Contains(c.GitBranch,"..") { return errors.New("invalid Git branch") }
+ }
+ if (c.EnableGoTests || c.GitURL!="") && c.PublicURL=="" { return errors.New("remote execution requires OAuth configuration") }
 	}
 	return nil
 }

@@ -3,6 +3,7 @@ WORKSPACE ?= $(HOME)/agent-dock-sandbox
 LISTEN ?= 127.0.0.1:8080
 TUNNEL_NAME ?= agent-dock
 TUNNEL_CONFIG ?= $(HOME)/.cloudflared/agent-dock.yml
+SERVER_FLAGS ?=
 HOSTNAME_MCP ?=
 
 setup:
@@ -20,7 +21,7 @@ check:
 	go test -race ./...
 
 run-http: build
-	./agent-dock server --transport=http --listen="$(LISTEN)" --workspace="$(WORKSPACE)"
+	./agent-dock server --transport=http --listen="$(LISTEN)" --workspace="$(WORKSPACE)" $(SERVER_FLAGS)
 
 tunnel-create:
 	cloudflared tunnel create "$(TUNNEL_NAME)"

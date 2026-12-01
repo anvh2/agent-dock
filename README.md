@@ -118,3 +118,13 @@ ChatGPT custom MCP compatibility is not yet established: if the client cannot se
 Troubleshooting: 403 indicates Host/Origin rejection; verify httpHostHeader matches LISTEN. 401 indicates missing/invalid token. 502 usually indicates the local server is not reachable. If using a different LISTEN, update both service and httpHostHeader. Stop the tunnel with Ctrl-C when not needed. Do not expose company repositories, credentials or private data; HTTP currently allows reading files within the selected workspace. Named tunnel provisioning and live ChatGPT acceptance require the owner's account and machine.
 
 Cloudflare documentation: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/
+
+## Git-backed local execution (experimental)
+
+HTTP defaults to file and Git inspection. Opt in to synchronization and Go execution only for a trusted checkout and trusted commits. These operations are not a sandbox. Start with OAuth configured:
+
+```sh
+make run-http WORKSPACE="$PWD" SERVER_FLAGS='--git-url=https://github.com/anvh2/agent-dock.git --git-branch=feat/local-mcp --enable-go-tests'
+```
+
+The configured branch must be checked out and the working tree clean. Synchronization fetches the configured HTTPS URL and fast-forwards only; no automatic stash or reset. Go commands use cached dependencies with GOPROXY=off. Restart requires reauthorization because OAuth state is in memory. Do not expose sensitive or untrusted repositories. Static bearer credentials also authorize enabled tools; protect them accordingly. No direct file editing or arbitrary shell is exposed over HTTP.
