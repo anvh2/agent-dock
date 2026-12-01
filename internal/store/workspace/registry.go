@@ -4,6 +4,7 @@ import (
  "database/sql"
  "errors"
  "os"
+ "net/url"
  "path/filepath"
  "regexp"
  "strings"
@@ -28,7 +29,7 @@ func Open(path string) (*Registry,error) {
  if err!=nil{return nil,err}
  if err=f.Close();err!=nil{return nil,err}
  if err=os.Chmod(path,0600);err!=nil{return nil,err}
- db,err:=sql.Open("sqlite",path)
+ db,err:=sql.Open("sqlite",(&url.URL{Scheme:"file",Path:path,RawQuery:"_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"}).String())
  if err!=nil{return nil,err}
  db.SetMaxOpenConns(1)
  for _,q:=range []string{

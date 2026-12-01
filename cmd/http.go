@@ -98,9 +98,12 @@ func runHTTP(ctx context.Context, cfg config.Config, server *mcp.Server) error {
  if err!=nil{return err}
  permissions:="Git status, log and diff; no direct file editing"
  if cfg.MultiWorkspace {
+  release,e:=lockWorkspaceServer(stateDir)
+  if e!=nil{return e};defer release()
   wsRegistry,e:=workspacestore.Open(filepath.Join(stateDir,"workspaces.sqlite"))
   if e!=nil{return e}
   defer wsRegistry.Close()
+  if e=wsRegistry.RecoverInterrupted();e!=nil{return e}
   mcphandler.RegisterScopedRead(server,wsRegistry)
   mcphandler.RegisterScopedExecution(server,execution.NewScoped(wsRegistry))
   permissions="Only explicitly owner-bound workspace and session capabilities; no direct file editing"

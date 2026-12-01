@@ -36,3 +36,7 @@ Stable OAuth session IDs survive refresh and restart. Existing databases receive
 ## Opt-in integration
 
 Start HTTP with `--multi-workspace` and the same legacy `--workspace` value and OAuth issuer to preserve the existing OAuth database fingerprint. Do not pass legacy Git or Go execution flags. Only scoped tools are registered; static bearer requests are denied. Use `workspace sessions LEGACY_WORKSPACE ISSUER` to list non-secret session identifiers, then grant and bind capabilities locally. Session/client authorization is checked in a single SQL query. Refresh rotation now persists the stable session ID. Live SDK context propagation, build/tests, crash recovery and security review remain pending. Do not deploy this draft as production.
+
+## Recovery hardening
+
+Multi-workspace startup takes a nonblocking OS file lock (macOS/Linux) before reconciling RUNNING audit records to INTERRUPTED. CLI access does not trigger recovery. This records uncertainty, not proof that child processes stopped. SQLite connection DSN enables foreign keys and busy timeout on every connection. Terminal audit rows cannot be overwritten. Build/test and live acceptance remain outstanding.
