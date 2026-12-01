@@ -127,4 +127,10 @@ HTTP defaults to file and Git inspection. Opt in to synchronization and Go execu
 make run-http WORKSPACE="$PWD" SERVER_FLAGS='--git-url=https://github.com/anvh2/agent-dock.git --git-branch=feat/local-mcp --enable-go-tests'
 ```
 
-The configured branch must be checked out and the working tree clean. Synchronization fetches the configured HTTPS URL and fast-forwards only; no automatic stash or reset. Go commands use cached dependencies with GOPROXY=off. Restart requires reauthorization because OAuth state is in memory. Do not expose sensitive or untrusted repositories. Static bearer credentials also authorize enabled tools; protect them accordingly. No direct file editing or arbitrary shell is exposed over HTTP.
+The configured branch must be checked out and the working tree clean. Synchronization fetches the configured HTTPS URL and fast-forwards only; no automatic stash or reset. Go commands use cached dependencies with GOPROXY=off. OAuth client registrations and hashed access/refresh sessions persist in SQLite outside the authorized workspace (in the user config directory, scoped by workspace and public URL). Pending approval requests and authorization codes remain in memory. The first upgrade from the in-memory version requires one new OAuth registration; subsequent restarts preserve clients and unexpired tokens. Changing the public URL creates an independent OAuth store. Do not expose sensitive or untrusted repositories. Static bearer credentials also authorize enabled tools; protect them accordingly. No direct file editing or arbitrary shell is exposed over HTTP.
+
+### SQLite dependency bootstrap
+
+The OAuth persistence implementation uses the pure-Go `modernc.org/sqlite` driver, pinned for Go 1.25. Update module checksums with `go mod tidy` before rebuilding; this requires network access once. Commit the generated `go.sum` as part of the dependency lockfile. Do not put the OAuth database inside the authorized workspace.
+
+**Important:** The local checkout must be clean for the remote `git_pull` tool. Do not automatically discard locally modified `go.mod`, `go.sum`, or `.sandbox/`. Resolve or save these files before synchronizing.

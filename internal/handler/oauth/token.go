@@ -34,6 +34,6 @@ func (h *Handler) token(w http.ResponseWriter,r *http.Request) {
 
 func (h *Handler) revoke(w http.ResponseWriter,r *http.Request) {
  if !tokenForm(w,r) { return }
- h.grants.Revoke(r.PostForm.Get("client_id"),r.PostForm.Get("token"))
+ if err:=h.grants.Revoke(r.PostForm.Get("client_id"),r.PostForm.Get("token"));err!=nil {fail(w,500,"server_error");return}
  reply(w,200,map[string]string{})
 }

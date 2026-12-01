@@ -95,12 +95,13 @@ func (s *Service) ValidAccess(access string) bool {
  return false
 }
 
-func (s *Service) Revoke(client,token string) {
+func (s *Service) Revoke(client,token string) error {
  key:=sha256.Sum256([]byte(token))
  s.mu.Lock()
  defer s.mu.Unlock()
  for k,v:=range s.sessions { if v.client==client && (k==key || v.access==key) {
-  if err:=s.deleteSession(k);err!=nil{continue}
+  if err:=s.deleteSession(k);err!=nil{return err}
   delete(s.sessions,k)
  } }
+ return nil
 }

@@ -10,6 +10,7 @@ import (
  "database/sql"
  "path/filepath"
  "os"
+ "encoding/hex"
  _ "modernc.org/sqlite"
  oauthhandler "github.com/anvh2/agent-dock/internal/handler/oauth"
  oauthservice "github.com/anvh2/agent-dock/internal/service/oauth"
@@ -54,13 +55,32 @@ func runHTTP(ctx context.Context, cfg config.Config, server *mcp.Server) error {
  var oauthDB *sql.DB
  if cfg.PublicURL!="" {
  var err error
- dbPath:=filepath.Join(cfg.Workspace,".agent-dock","oauth.sqlite")
- if err=os.MkdirAll(filepath.Dir(dbPath),0700);err!=nil{return err}
+ configDir,err:=os.UserConfigDir()
+ if err!=nil{return err}
+ stateDir:=filepath.Join(configDir,"agent-dock")
+ if err=os.MkdirAll(stateDir,0700);err!=nil{return err}
+ if err=os.Chmod(stateDir,0700);err!=nil{return err}
+ fingerprint:=sha256.Sum256([]byte(cfg.Workspace+"\x00"+cfg.PublicURL))
+ dbPath:=filepath.Join(stateDir,"oauth-"+hex.EncodeToString(fingerprint[:12])+".sqlite")
+ relative,err:=filepath.Rel(cfg.Workspace,dbPath)
+ if err!=nil{return err}
+ if relative=="." || (relative!=".." && !strings.HasPrefix(relative,".."+string(os.PathSeparator))) {
+  return errors.New("OAuth database must be outside authorized workspace")
+ }
+ stateFile,err:=os.OpenFile(dbPath,os.O_CREATE|os.O_RDWR,0600)
+ if err!=nil{return err}
+ if err=stateFile.Close();err!=nil{return err}
+ if err=os.Chmod(dbPath,0600);err!=nil{return err}
  oauthDB,err=sql.Open("sqlite",dbPath)
  if err!=nil{return err}
  defer oauthDB.Close()
  oauthDB.SetMaxOpenConns(1)
- if _,err=oauthDB.Exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS oauth_clients(id TEXT PRIMARY KEY, redirect_uris TEXT NOT NULL); CREATE TABLE IF NOT EXISTS oauth_sessions(refresh_hash BLOB PRIMARY KEY, client_id TEXT NOT NULL, access_hash BLOB NOT NULL, access_expires_at INTEGER NOT NULL, session_expires_at INTEGER NOT NULL);");err!=nil{return err}
+ for _,statement:=range []string{
+  "PRAGMA busy_timeout=5000",
+  "PRAGMA journal_mode=WAL",
+  "CREATE TABLE IF NOT EXISTS oauth_clients(id TEXT PRIMARY KEY, redirect_uris TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS oauth_sessions(refresh_hash BLOB PRIMARY KEY, client_id TEXT NOT NULL, access_hash BLOB NOT NULL, access_expires_at INTEGER NOT NULL, session_expires_at INTEGER NOT NULL)",
+ } { if _,err=oauthDB.Exec(statement);err!=nil{return err} }
  grants,err=oauthservice.NewPersistent(cfg.OwnerSecret,oauthDB)
  if err!=nil { return err }
  registry,err:=oauthservice.NewPersistentRegistry(oauthDB)
