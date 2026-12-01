@@ -20,6 +20,7 @@ type ReadOutput struct {
 }
 
 func Register(server *mcp.Server, ws *workspace.Workspace, runner *execution.Service) {
+	registerDiscovery(server, ws)
 	tool := &mcp.Tool{
 		Name: "read_file",
 		Description: "Read a regular file within the authorized workspace.",
