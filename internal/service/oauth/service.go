@@ -9,6 +9,7 @@ import (
  "net/url"
  "sync"
  "database/sql"
+ oauthstore "github.com/anvh2/agent-dock/internal/store/oauth"
  "time"
 )
 
@@ -45,7 +46,7 @@ func NewPersistent(owner string,db *sql.DB) (*Service,error) {
  s,err:=New(owner)
  if err!=nil {return nil,err}
  s.db=db
- if err=ensureSessionIDs(db);err!=nil{return nil,err}
+ if err=oauthstore.Migrate(db);err!=nil{return nil,err}
  if _,err=db.Exec("DELETE FROM oauth_sessions WHERE session_expires_at <= ?",time.Now().UnixNano());err!=nil{return nil,err}
  rows,err:=db.Query("SELECT refresh_hash,client_id,access_hash,access_expires_at,session_expires_at,session_id FROM oauth_sessions WHERE session_expires_at > ?",time.Now().UnixNano())
  if err!=nil {return nil,err}
@@ -146,11 +147,3 @@ func (s *Service) Deny(id string) (Request,error) {
  return g.request,nil
 }
 
-func ensureSessionIDs(db *sql.DB) error {
- rows,err:=db.Query("PRAGMA table_info(oauth_sessions)");if err!=nil{return err}
- found:=false
- for rows.Next(){var cid,notnull,pk int;var name,typ string;var defaultValue any;if err=rows.Scan(&cid,&name,&typ,&notnull,&defaultValue,&pk);err!=nil{rows.Close();return err};if name=="session_id"{found=true}}
- err=rows.Err();rows.Close();if err!=nil{return err}
- if !found {if _,err=db.Exec("ALTER TABLE oauth_sessions ADD COLUMN session_id TEXT NOT NULL DEFAULT ''");err!=nil{return err}}
- _,err=db.Exec("UPDATE oauth_sessions SET session_id=lower(hex(randomblob(32))) WHERE session_id=''");return err
-}

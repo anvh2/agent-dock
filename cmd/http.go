@@ -89,8 +89,6 @@ func runHTTP(ctx context.Context, cfg config.Config, server *mcp.Server) error {
  for _,statement:=range []string{
   "PRAGMA busy_timeout=5000",
   "PRAGMA journal_mode=WAL",
-  "CREATE TABLE IF NOT EXISTS oauth_clients(id TEXT PRIMARY KEY, redirect_uris TEXT NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS oauth_sessions(refresh_hash BLOB PRIMARY KEY, client_id TEXT NOT NULL, access_hash BLOB NOT NULL, access_expires_at INTEGER NOT NULL, session_expires_at INTEGER NOT NULL)",
  } { if _,err=oauthDB.Exec(statement);err!=nil{return err} }
  grants,err=oauthservice.NewPersistent(cfg.OwnerSecret,oauthDB)
  if err!=nil { return err }

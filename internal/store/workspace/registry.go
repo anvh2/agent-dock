@@ -10,6 +10,7 @@ import (
  "strings"
 
  _ "modernc.org/sqlite"
+ "github.com/anvh2/agent-dock/db/migrations"
 )
 
 type Entry struct {
@@ -32,17 +33,7 @@ func Open(path string) (*Registry,error) {
  db,err:=sql.Open("sqlite",(&url.URL{Scheme:"file",Path:path,RawQuery:"_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"}).String())
  if err!=nil{return nil,err}
  db.SetMaxOpenConns(1)
- for _,q:=range []string{
-  "PRAGMA busy_timeout=5000",
-  "PRAGMA foreign_keys=ON",
-  "CREATE TABLE IF NOT EXISTS workspaces (id TEXT PRIMARY KEY, root TEXT NOT NULL UNIQUE)",
-  "CREATE TABLE IF NOT EXISTS workspace_execution (workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE, git_url TEXT NOT NULL, git_branch TEXT NOT NULL, enable_go INTEGER NOT NULL CHECK(enable_go IN (0,1)))",
-  "CREATE TABLE IF NOT EXISTS workspace_session_grants (workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, issuer TEXT NOT NULL, client_id TEXT NOT NULL, session_id TEXT NOT NULL, capability TEXT NOT NULL, PRIMARY KEY(workspace_id,issuer,client_id,session_id,capability))",
-  "CREATE TABLE IF NOT EXISTS execution_audit (id INTEGER PRIMARY KEY, workspace_id TEXT NOT NULL, issuer TEXT NOT NULL, client_id TEXT NOT NULL, operation TEXT NOT NULL, started_at INTEGER NOT NULL, finished_at INTEGER, status TEXT NOT NULL, exit_code INTEGER)",
-  "CREATE TABLE IF NOT EXISTS workspace_grants (workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, issuer TEXT NOT NULL, client_id TEXT NOT NULL, capability TEXT NOT NULL CHECK(capability IN ('READ','GIT_INSPECT','GIT_PULL','GO_EXECUTE')), PRIMARY KEY(workspace_id,issuer,client_id,capability))",
- } {
-  if _,err=db.Exec(q);err!=nil{db.Close();return nil,err}
- }
+ if err=migrations.Apply(db,"workspace",[]migrations.Step{{Version:1,SQL:migrations.WorkspaceV1}});err!=nil{db.Close();return nil,err}
  return &Registry{db:db},nil
 }
 
