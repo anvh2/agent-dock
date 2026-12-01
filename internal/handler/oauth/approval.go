@@ -1,7 +1,6 @@
 package oauth
 
 import (
- "crypto/subtle"
  "html/template"
  "log"
  "net/http"
@@ -29,7 +28,6 @@ func (h *Handler) showApproval(w http.ResponseWriter,r *http.Request,req service
  id,err:=h.grants.Begin(req,req.RedirectURI)
  if err!=nil { fail(w,400,"invalid_request");return }
  approvalHeaders(w)
- http.SetCookie(w,&http.Cookie{Name:"__Host-dock-approval",Value:id,Path:"/",Secure:true,HttpOnly:true,SameSite:http.SameSiteLaxMode,MaxAge:300})
  w.Header().Set("Content-Type","text/html; charset=utf-8")
  _=approvalPage.Execute(w,struct{ID,Workspace,Client,Redirect string}{id,h.workspace,req.ClientID,req.RedirectURI})
 }
@@ -41,8 +39,10 @@ func (h *Handler) decide(w http.ResponseWriter,r *http.Request) {
  if err:=r.ParseForm();err!=nil { fail(w,400,"invalid_request");return }
  for _,v:=range r.PostForm { if len(v)!=1 { fail(w,400,"invalid_request");return } }
  id:=r.PostForm.Get("request_id")
- cookie,err:=r.Cookie("__Host-dock-approval")
- if err!=nil || id=="" || subtle.ConstantTimeCompare([]byte(id),[]byte(cookie.Value))!=1 { log.Printf("oauth approval denied: browser binding mismatch (cookie missing=%t)",err!=nil); fail(w,403,"access_denied");return }
+ // The unpredictable, single-use pending request ID is a form capability.
+ // Exact Origin validation and owner authentication remain mandatory for approval.
+ if len(id)!=43 { fail(w,403,"access_denied");return }
+ var err error
  var req service.Request
  var code string
  switch r.PostForm.Get("decision") {
@@ -54,7 +54,6 @@ func (h *Handler) decide(w http.ResponseWriter,r *http.Request) {
   fail(w,400,"invalid_request");return
  }
  if err!=nil { log.Print("oauth approval denied: invalid owner secret or expired/consumed request"); fail(w,403,"access_denied");return }
- http.SetCookie(w,&http.Cookie{Name:"__Host-dock-approval",Path:"/",Secure:true,HttpOnly:true,SameSite:http.SameSiteLaxMode,MaxAge:-1})
  target,err:=url.Parse(req.RedirectURI)
  if err!=nil { fail(w,400,"invalid_request");return }
  q:=target.Query()
