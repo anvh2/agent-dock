@@ -36,4 +36,19 @@ func Register(server *mcp.Server, ws *workspace.Workspace, runner *execution.Ser
 			return nil, result, err
 		})
 	}
+	mcp.AddTool(server, &mcp.Tool{Name: "replace_text", Description: "Replace exactly one matching text span in an existing workspace file."}, func(_ context.Context, _ *mcp.CallToolRequest, input ReplaceInput) (*mcp.CallToolResult, ReplaceOutput, error) {
+		err := ws.Replace(input.Path, input.Old, input.New)
+		slog.Info("workspace edit", "success", err == nil)
+		return nil, ReplaceOutput{Applied: err == nil}, err
+	})
+}
+
+type ReplaceInput struct {
+	Path string `json:"path"`
+	Old string `json:"old"`
+	New string `json:"new"`
+}
+
+type ReplaceOutput struct {
+	Applied bool `json:"applied"`
 }
