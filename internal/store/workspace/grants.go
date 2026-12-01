@@ -19,11 +19,12 @@ const (
 type Principal struct {
  Issuer string
  ClientID string
+ SessionID string
 }
 
 func (p Principal) valid() bool {
  u,err:=url.Parse(p.Issuer)
- return err==nil && u.Scheme=="https" && u.Hostname()!="" && u.User==nil && u.Path=="" && u.RawQuery=="" && u.Fragment=="" && !u.ForceQuery && len(p.ClientID)<=256 && strings.TrimSpace(p.ClientID)!=""
+ return err==nil && u.Scheme=="https" && u.Hostname()!="" && u.User==nil && u.Path=="" && u.RawQuery=="" && u.Fragment=="" && !u.ForceQuery && len(p.ClientID)<=256 && strings.TrimSpace(p.ClientID)!="" && len(p.SessionID)<=128
 }
 
 func (c Capability) valid() bool {
@@ -41,8 +42,10 @@ func (r *Registry) Grant(p Principal,id string,c Capability) error {
 
 func (r *Registry) Revoke(p Principal,id string,c Capability) error {
  if !p.valid() || !validID.MatchString(id) || !c.valid(){return ErrForbidden}
- _,err:=r.db.Exec("DELETE FROM workspace_grants WHERE workspace_id=? AND issuer=? AND client_id=? AND capability=?",id,p.Issuer,p.ClientID,c)
- return err
+ tx,err:=r.db.Begin();if err!=nil{return err};defer tx.Rollback()
+ if _,err=tx.Exec("DELETE FROM workspace_session_grants WHERE workspace_id=? AND issuer=? AND client_id=? AND capability=?",id,p.Issuer,p.ClientID,c);err!=nil{return err}
+ if _,err=tx.Exec("DELETE FROM workspace_grants WHERE workspace_id=? AND issuer=? AND client_id=? AND capability=?",id,p.Issuer,p.ClientID,c);err!=nil{return err}
+ return tx.Commit()
 }
 
 // Resolve checks the durable grant before returning a root. The caller must
@@ -50,6 +53,11 @@ func (r *Registry) Revoke(p Principal,id string,c Capability) error {
 func (r *Registry) Resolve(p Principal,id string,c Capability)(Entry,error){
  if !p.valid() || !validID.MatchString(id) || !c.valid(){return Entry{},ErrForbidden}
  var e Entry
+ if p.SessionID!="" {
+  var allowed int
+  err:=r.db.QueryRow("SELECT 1 FROM workspace_session_grants WHERE workspace_id=? AND issuer=? AND client_id=? AND session_id=? AND capability=?",id,p.Issuer,p.ClientID,p.SessionID,c).Scan(&allowed)
+  if errors.Is(err,sql.ErrNoRows){return Entry{},ErrForbidden};if err!=nil{return Entry{},err}
+ }
  err:=r.db.QueryRow("SELECT w.id,w.root FROM workspaces w JOIN workspace_grants g ON g.workspace_id=w.id WHERE w.id=? AND g.issuer=? AND g.client_id=? AND g.capability=?",id,p.Issuer,p.ClientID,c).Scan(&e.ID,&e.Root)
  if errors.Is(err,sql.ErrNoRows){return Entry{},ErrForbidden}
  if err!=nil{return Entry{},err}
@@ -60,7 +68,10 @@ func (r *Registry) Resolve(p Principal,id string,c Capability)(Entry,error){
 
 func (r *Registry) AuthorizedIDs(p Principal)([]string,error){
  if !p.valid(){return nil,ErrForbidden}
- rows,err:=r.db.Query("SELECT DISTINCT workspace_id FROM workspace_grants WHERE issuer=? AND client_id=? ORDER BY workspace_id",p.Issuer,p.ClientID)
+ query:="SELECT DISTINCT workspace_id FROM workspace_grants WHERE issuer=? AND client_id=? ORDER BY workspace_id"
+ args:=[]any{p.Issuer,p.ClientID}
+ if p.SessionID!="" {query="SELECT DISTINCT g.workspace_id FROM workspace_grants g JOIN workspace_session_grants s ON g.workspace_id=s.workspace_id AND g.issuer=s.issuer AND g.client_id=s.client_id AND g.capability=s.capability WHERE g.issuer=? AND g.client_id=? AND s.session_id=? ORDER BY g.workspace_id";args=append(args,p.SessionID)}
+ rows,err:=r.db.Query(query,args...)
  if err!=nil{return nil,err}
  defer rows.Close()
  ids:=make([]string,0)
@@ -70,4 +81,15 @@ func (r *Registry) AuthorizedIDs(p Principal)([]string,error){
   ids=append(ids,id)
  }
  return ids,rows.Err()
+}
+
+// BindSession explicitly authorizes an existing client capability for one session.
+func (r *Registry) BindSession(p Principal,id string,c Capability) error {
+ if !p.valid() || p.SessionID=="" || !validID.MatchString(id) || !c.valid(){return ErrForbidden}
+ result,err:=r.db.Exec("INSERT INTO workspace_session_grants(workspace_id,issuer,client_id,session_id,capability) SELECT workspace_id,issuer,client_id,?,capability FROM workspace_grants WHERE workspace_id=? AND issuer=? AND client_id=? AND capability=? ON CONFLICT DO NOTHING",p.SessionID,id,p.Issuer,p.ClientID,c)
+ if err!=nil{return err};n,err:=result.RowsAffected();if err!=nil{return err};if n==0{return ErrForbidden};return nil
+}
+func (r *Registry) UnbindSession(p Principal,id string,c Capability) error {
+ if !p.valid() || p.SessionID=="" || !validID.MatchString(id) || !c.valid(){return ErrForbidden}
+ _,err:=r.db.Exec("DELETE FROM workspace_session_grants WHERE workspace_id=? AND issuer=? AND client_id=? AND session_id=? AND capability=?",id,p.Issuer,p.ClientID,p.SessionID,c);return err
 }

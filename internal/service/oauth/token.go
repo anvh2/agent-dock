@@ -17,6 +17,7 @@ type Tokens struct {
 
 type session struct {
  client string
+ id string
  access [32]byte
  accessExpiry time.Time
  expires time.Time
@@ -24,7 +25,7 @@ type session struct {
 
 func (s *Service) saveSession(key [32]byte,v session) error {
  if s.db==nil{return nil}
- _,err:=s.db.Exec("INSERT INTO oauth_sessions(refresh_hash,client_id,access_hash,access_expires_at,session_expires_at) VALUES(?,?,?,?,?)",key[:],v.client,v.access[:],v.accessExpiry.UnixNano(),v.expires.UnixNano())
+ _,err:=s.db.Exec("INSERT INTO oauth_sessions(refresh_hash,client_id,access_hash,access_expires_at,session_expires_at,session_id) VALUES(?,?,?,?,?,?)",key[:],v.client,v.access[:],v.accessExpiry.UnixNano(),v.expires.UnixNano(),v.id)
  return err
 }
 func (s *Service) deleteSession(key [32]byte) error {
@@ -39,7 +40,7 @@ func (s *Service) issue(client string, expiry time.Time) (Tokens,error) {
  accessExpiry:=now.Add(accessTTL)
  if expiry.Before(accessExpiry) { accessExpiry=expiry }
  key:=sha256.Sum256([]byte(refresh))
- v:=session{client:client,access:sha256.Sum256([]byte(access)),accessExpiry:accessExpiry,expires:expiry}
+ v:=session{client:client,id:randomID(),access:sha256.Sum256([]byte(access)),accessExpiry:accessExpiry,expires:expiry}
  if err:=s.saveSession(key,v);err!=nil{return Tokens{},err}
  s.sessions[key]=v
  return Tokens{AccessToken:access,RefreshToken:refresh,TokenType:"Bearer",ExpiresIn:int(time.Until(accessExpiry).Seconds())},nil
@@ -74,7 +75,7 @@ func (s *Service) Refresh(client,refresh string) (Tokens,error) {
   accessExpiry:=time.Now().Add(accessTTL)
   if v.expires.Before(accessExpiry){accessExpiry=v.expires}
   nextKey:=sha256.Sum256([]byte(nextRefresh))
-  next:=session{client:client,access:sha256.Sum256([]byte(access)),accessExpiry:accessExpiry,expires:v.expires}
+  next:=session{client:client,id:v.id,access:sha256.Sum256([]byte(access)),accessExpiry:accessExpiry,expires:v.expires}
   if _,err=tx.Exec("INSERT INTO oauth_sessions(refresh_hash,client_id,access_hash,access_expires_at,session_expires_at) VALUES(?,?,?,?,?)",nextKey[:],next.client,next.access[:],accessExpiry.UnixNano(),v.expires.UnixNano());err!=nil{return Tokens{},err}
   if err=tx.Commit();err!=nil{return Tokens{},err}
   delete(s.sessions,key)
@@ -82,7 +83,9 @@ func (s *Service) Refresh(client,refresh string) (Tokens,error) {
   return Tokens{AccessToken:access,RefreshToken:nextRefresh,TokenType:"Bearer",ExpiresIn:int(time.Until(accessExpiry).Seconds())},nil
  }
  delete(s.sessions,key)
- return s.issue(client,v.expires)
+ tokens,err:=s.issue(client,v.expires)
+ if err==nil {k:=sha256.Sum256([]byte(tokens.RefreshToken));next:=s.sessions[k];next.id=v.id;s.sessions[k]=next}
+ return tokens,err
 }
 
 func (s *Service) ValidAccess(access string) bool {
@@ -92,13 +95,18 @@ func (s *Service) ValidAccess(access string) bool {
 
 // AccessClient returns identity only for a currently valid access token.
 func (s *Service) AccessClient(access string) (string,bool) {
- if access=="" { return "",false }
+ client,_,ok:=s.AccessIdentity(access)
+ return client,ok
+}
+
+func (s *Service) AccessIdentity(access string)(string,string,bool){
+ if access=="" { return "","",false }
  key:=sha256.Sum256([]byte(access))
  s.mu.Lock()
  defer s.mu.Unlock()
  now:=time.Now()
- for _,v:=range s.sessions { if v.access==key && now.Before(v.accessExpiry) && now.Before(v.expires) { return v.client,true } }
- return "",false
+ for _,v:=range s.sessions { if v.access==key && now.Before(v.accessExpiry) && now.Before(v.expires) { return v.client,v.id,true } }
+ return "","",false
 }
 
 func (s *Service) Revoke(client,token string) error {

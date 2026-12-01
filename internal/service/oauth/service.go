@@ -45,19 +45,20 @@ func NewPersistent(owner string,db *sql.DB) (*Service,error) {
  s,err:=New(owner)
  if err!=nil {return nil,err}
  s.db=db
- rows,err:=db.Query("SELECT refresh_hash,client_id,access_hash,access_expires_at,session_expires_at FROM oauth_sessions WHERE session_expires_at > ?",time.Now().UnixNano())
+ if err=ensureSessionIDs(db);err!=nil{return nil,err}
+ rows,err:=db.Query("SELECT refresh_hash,client_id,access_hash,access_expires_at,session_expires_at,session_id FROM oauth_sessions WHERE session_expires_at > ?",time.Now().UnixNano())
  if err!=nil {return nil,err}
  defer rows.Close()
  for rows.Next() {
   var refresh,access []byte
-  var client string
+  var client,id string
   var accessExpiry,expiry int64
-  if err=rows.Scan(&refresh,&client,&access,&accessExpiry,&expiry);err!=nil{return nil,err}
+  if err=rows.Scan(&refresh,&client,&access,&accessExpiry,&expiry,&id);err!=nil{return nil,err}
   if len(refresh)!=32 || len(access)!=32 {return nil,errors.New("invalid persisted OAuth session hash")}
   var key,accessKey [32]byte
   copy(key[:],refresh)
   copy(accessKey[:],access)
-  s.sessions[key]=session{client:client,access:accessKey,accessExpiry:time.Unix(0,accessExpiry),expires:time.Unix(0,expiry)}
+  s.sessions[key]=session{client:client,id:id,access:accessKey,accessExpiry:time.Unix(0,accessExpiry),expires:time.Unix(0,expiry)}
  }
  if err=rows.Err();err!=nil{return nil,err}
  return s,nil
@@ -142,4 +143,13 @@ func (s *Service) Deny(id string) (Request,error) {
  if !ok || !time.Now().Before(g.expires) { return Request{},ErrInvalidGrant }
  delete(s.pending,id)
  return g.request,nil
+}
+
+func ensureSessionIDs(db *sql.DB) error {
+ rows,err:=db.Query("PRAGMA table_info(oauth_sessions)");if err!=nil{return err}
+ found:=false
+ for rows.Next(){var cid,notnull,pk int;var name,typ string;var defaultValue any;if err=rows.Scan(&cid,&name,&typ,&notnull,&defaultValue,&pk);err!=nil{rows.Close();return err};if name=="session_id"{found=true}}
+ err=rows.Err();rows.Close();if err!=nil{return err}
+ if !found {if _,err=db.Exec("ALTER TABLE oauth_sessions ADD COLUMN session_id TEXT NOT NULL DEFAULT ''");err!=nil{return err}}
+ _,err=db.Exec("UPDATE oauth_sessions SET session_id=lower(hex(randomblob(32))) WHERE session_id=''");return err
 }

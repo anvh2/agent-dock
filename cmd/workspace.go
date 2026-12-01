@@ -32,6 +32,11 @@ func runWorkspace(args []string) error {
   capability:=registry.Capability(args[4])
   if args[0]=="grant"{return r.Grant(principal,args[1],capability)}
   return r.Revoke(principal,args[1],capability)
+ case "bind-session","unbind-session":
+  if len(args)!=6{return errors.New("usage: workspace bind-session/unbind-session ID ISSUER CLIENT_ID SESSION_ID CAPABILITY")}
+  p:=registry.Principal{Issuer:args[2],ClientID:args[3],SessionID:args[4]}
+  if args[0]=="bind-session"{return r.BindSession(p,args[1],registry.Capability(args[5]))}
+  return r.UnbindSession(p,args[1],registry.Capability(args[5]))
  case "configure-execution":
   if len(args)!=5{return errors.New("usage: workspace configure-execution ID GIT_URL GIT_BRANCH ENABLE_GO")}
   enabled,err:=strconv.ParseBool(args[4])

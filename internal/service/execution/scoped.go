@@ -49,5 +49,12 @@ func (s *Scoped) Run(ctx context.Context,p registry.Principal,id,op string)(Resu
  if op=="git_pull" && settings.GitURL==""{return Result{},errors.New("Git synchronization disabled")}
  if capability==registry.GoExecute && !settings.EnableGo{return Result{},errors.New("Go execution disabled")}
  if err=ctx.Err();err!=nil{return Result{},err}
- return NewRemote(current.Root,settings.GitURL,settings.GitBranch,settings.EnableGo).Run(ctx,op)
+ auditID,err:=s.registry.BeginAudit(p,id,op)
+ if err!=nil{return Result{},errors.New("execution audit unavailable")}
+ result,runErr:=NewRemote(current.Root,settings.GitURL,settings.GitBranch,settings.EnableGo).Run(ctx,op)
+ status:="SUCCEEDED"
+ if runErr!=nil || result.ExitCode!=0 {status="FAILED"}
+ if result.TimedOut {status="TIMED_OUT"}
+ if err=s.registry.FinishAudit(auditID,status,result.ExitCode);err!=nil{return result,errors.New("operation completed but audit finalization failed")}
+ return result,runErr
 }

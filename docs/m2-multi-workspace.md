@@ -28,3 +28,7 @@ HTTP middleware now derives client identity from validated OAuth access tokens; 
 ## Scoped execution foundation
 
 Owner CLI configures trusted Git URL/branch and Go opt-in per workspace. Fixed Git and Go handlers use explicit capability checks and a bounded striped root lock shared by the scoped runner; permissions are rechecked after waiting. This is in-process serialization only, not an OS sandbox or protection against external processes. Scoped execution is not registered in the live server yet. Session binding, durable audit, root identity hardening and integration tests remain pending.
+
+## Session and audit foundation
+
+Stable OAuth session IDs survive refresh and restart. Existing databases receive IDs on startup. Local owner binding requires an existing client capability and explicit session ID. Scoped middleware rejects missing session identity. Execution writes a RUNNING audit row before launching and finalizes status/exit code afterward; interrupted rows remain RUNNING for future reconciliation. No command output or token is stored. Session discovery CLI, server wiring, atomic authorization checks and integration validation remain pending.

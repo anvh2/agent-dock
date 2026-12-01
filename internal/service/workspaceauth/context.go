@@ -15,6 +15,6 @@ func WithPrincipal(ctx context.Context,p registry.Principal) context.Context {
 
 func Principal(ctx context.Context)(registry.Principal,error){
  p,ok:=ctx.Value(principalKey{}).(registry.Principal)
- if !ok{return registry.Principal{},registry.ErrForbidden}
+ if !ok || p.SessionID==""{return registry.Principal{},registry.ErrForbidden}
  return p,nil
 }

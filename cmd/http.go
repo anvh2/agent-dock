@@ -37,9 +37,9 @@ func authenticatedHandler(token,host,issuer string, grants *oauthservice.Service
 		actual := sha256.Sum256([]byte(r.Header.Get("Authorization")))
 		bearer,ok:=strings.CutPrefix(r.Header.Get("Authorization"),"Bearer ")
  staticOK:=subtle.ConstantTimeCompare(expected[:], actual[:])==1
- var client string
+ var client,sessionID string
  var oauthOK bool
- if !staticOK && ok && grants!=nil {client,oauthOK=grants.AccessClient(bearer)}
+ if !staticOK && ok && grants!=nil {client,sessionID,oauthOK=grants.AccessIdentity(bearer)}
  if !staticOK && !oauthOK {
 			challenge:="Bearer"
  if issuer!="" { challenge+=` resource_metadata="`+issuer+`/.well-known/oauth-protected-resource/mcp"` }
@@ -48,7 +48,7 @@ func authenticatedHandler(token,host,issuer string, grants *oauthservice.Service
 			return
 		}
 		if oauthOK {
- r=r.WithContext(workspaceauth.WithPrincipal(r.Context(),workspacestore.Principal{Issuer:issuer,ClientID:client}))
+ r=r.WithContext(workspaceauth.WithPrincipal(r.Context(),workspacestore.Principal{Issuer:issuer,ClientID:client,SessionID:sessionID}))
  }
  r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
 		next.ServeHTTP(w, r)
