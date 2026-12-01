@@ -31,6 +31,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
  mux.HandleFunc("POST /oauth/register",h.register)
  mux.HandleFunc("GET /oauth/authorize",h.authorize)
  mux.HandleFunc("POST /oauth/authorize",h.decide)
+ mux.HandleFunc("POST /oauth/token",h.token)
+ mux.HandleFunc("POST /oauth/revoke",h.revoke)
 }
 
 func reply(w http.ResponseWriter,status int,value any) {
@@ -50,8 +52,7 @@ func (h *Handler) resource(w http.ResponseWriter,r *http.Request) {
 }
 
 func (h *Handler) metadata(w http.ResponseWriter,r *http.Request) {
- // Do not advertise an operational authorization server before token exchange exists.
- fail(w,http.StatusServiceUnavailable,"temporarily_unavailable")
+ reply(w,200,map[string]any{"issuer":h.issuer,"authorization_endpoint":h.issuer+"/oauth/authorize","token_endpoint":h.issuer+"/oauth/token","registration_endpoint":h.issuer+"/oauth/register","revocation_endpoint":h.issuer+"/oauth/revoke","response_types_supported":[]string{"code"},"grant_types_supported":[]string{"authorization_code","refresh_token"},"token_endpoint_auth_methods_supported":[]string{"none"},"revocation_endpoint_auth_methods_supported":[]string{"none"},"code_challenge_methods_supported":[]string{"S256"}})
 }
 
 func (h *Handler) register(w http.ResponseWriter,r *http.Request) {
@@ -63,11 +64,11 @@ func (h *Handler) register(w http.ResponseWriter,r *http.Request) {
   ResponseTypes []string `json:"response_types"`
  }
  if err:=json.NewDecoder(r.Body).Decode(&input); err!=nil || input.TokenAuth!="none" { fail(w,400,"invalid_client_metadata");return }
- for _,g:=range input.GrantTypes { if g!="authorization_code" { fail(w,400,"invalid_client_metadata");return } }
+ for _,g:=range input.GrantTypes { if g!="authorization_code" && g!="refresh_token" { fail(w,400,"invalid_client_metadata");return } }
  for _,v:=range input.ResponseTypes { if v!="code" { fail(w,400,"invalid_client_metadata");return } }
  c,err:=h.registry.Register(input.RedirectURIs)
  if err!=nil { fail(w,400,"invalid_redirect_uri");return }
- reply(w,201,map[string]any{"client_id":c.ID,"redirect_uris":c.RedirectURIs,"token_endpoint_auth_method":"none","grant_types":[]string{"authorization_code"},"response_types":[]string{"code"}})
+ reply(w,201,map[string]any{"client_id":c.ID,"redirect_uris":c.RedirectURIs,"token_endpoint_auth_method":"none","grant_types":[]string{"authorization_code","refresh_token"},"response_types":[]string{"code"}})
 }
 
 func (h *Handler) authorize(w http.ResponseWriter,r *http.Request) {

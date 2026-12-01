@@ -6,6 +6,9 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+ "strings"
+ oauthhandler "github.com/anvh2/agent-dock/internal/handler/oauth"
+ oauthservice "github.com/anvh2/agent-dock/internal/service/oauth"
 	"time"
 
 	"github.com/anvh2/agent-dock/config"
@@ -13,7 +16,11 @@ import (
 )
 
 func httpHandler(token, host string, next http.Handler) http.Handler {
-	expected := sha256.Sum256([]byte("Bearer " + token))
+	return authenticatedHandler(token,host,"",nil,next)
+}
+
+func authenticatedHandler(token,host,issuer string, grants *oauthservice.Service,next http.Handler) http.Handler {
+ expected := sha256.Sum256([]byte("Bearer " + token))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Host != host || r.Header.Get("Origin") != "" {
@@ -21,8 +28,11 @@ func httpHandler(token, host string, next http.Handler) http.Handler {
 			return
 		}
 		actual := sha256.Sum256([]byte(r.Header.Get("Authorization")))
-		if subtle.ConstantTimeCompare(expected[:], actual[:]) != 1 {
-			w.Header().Set("WWW-Authenticate", "Bearer")
+		bearer,ok:=strings.CutPrefix(r.Header.Get("Authorization"),"Bearer ")
+ if subtle.ConstantTimeCompare(expected[:], actual[:]) != 1 && !(ok && grants!=nil && grants.ValidAccess(bearer)) {
+			challenge:="Bearer"
+ if issuer!="" { challenge+=` resource_metadata="`+issuer+`/.well-known/oauth-protected-resource/mcp"` }
+ w.Header().Set("WWW-Authenticate",challenge)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -36,10 +46,20 @@ func runHTTP(ctx context.Context, cfg config.Config, server *mcp.Server) error {
 		return server
 	}, &mcp.StreamableHTTPOptions{Stateless: true})
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", httpHandler(cfg.Token, cfg.Listen, handler))
+	var grants *oauthservice.Service
+ if cfg.PublicURL!="" {
+ var err error
+ grants,err=oauthservice.New(cfg.OwnerSecret)
+ if err!=nil { return err }
+ oauthhandler.New(oauthservice.NewRegistry(),grants,cfg.PublicURL,cfg.Workspace).RegisterRoutes(mux)
+ }
+ mux.Handle("/mcp",authenticatedHandler(cfg.Token,cfg.Listen,cfg.PublicURL,grants,handler))
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: mux,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+ if r.Host!=cfg.Listen { http.Error(w,"forbidden",http.StatusForbidden);return }
+ mux.ServeHTTP(w,r)
+ }),
 		ReadHeaderTimeout: 5*time.Second,
 		ReadTimeout: 15*time.Second,
 		IdleTimeout: 60*time.Second,

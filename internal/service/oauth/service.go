@@ -30,11 +30,12 @@ type Service struct {
  owner [32]byte
  pending map[string]grant
  codes map[string]grant
+ sessions map[[32]byte]session
 }
 
 func New(owner string) (*Service, error) {
  if len(owner) < 32 { return nil, errors.New("owner secret too short") }
- return &Service{owner: sha256.Sum256([]byte(owner)), pending: make(map[string]grant), codes: make(map[string]grant)}, nil
+ return &Service{owner: sha256.Sum256([]byte(owner)), pending: make(map[string]grant), codes: make(map[string]grant), sessions: make(map[[32]byte]session)}, nil
 }
 
 func randomID() string {
