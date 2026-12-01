@@ -35,6 +35,7 @@ func Open(path string) (*Registry,error) {
   "PRAGMA busy_timeout=5000",
   "PRAGMA foreign_keys=ON",
   "CREATE TABLE IF NOT EXISTS workspaces (id TEXT PRIMARY KEY, root TEXT NOT NULL UNIQUE)",
+  "CREATE TABLE IF NOT EXISTS workspace_execution (workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE, git_url TEXT NOT NULL, git_branch TEXT NOT NULL, enable_go INTEGER NOT NULL CHECK(enable_go IN (0,1)))",
   "CREATE TABLE IF NOT EXISTS workspace_grants (workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, issuer TEXT NOT NULL, client_id TEXT NOT NULL, capability TEXT NOT NULL CHECK(capability IN ('READ','GIT_INSPECT','GIT_PULL','GO_EXECUTE')), PRIMARY KEY(workspace_id,issuer,client_id,capability))",
  } {
   if _,err=db.Exec(q);err!=nil{db.Close();return nil,err}

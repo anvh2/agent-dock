@@ -24,3 +24,7 @@ Local CLI grants individual READ, GIT_INSPECT, GIT_PULL or GO_EXECUTE capabiliti
 ## Scoped read foundation
 
 HTTP middleware now derives client identity from validated OAuth access tokens; static bearer authentication does not receive a workspace principal. Scoped discovery/read/list/search handlers are implemented but not registered in the running server until session authorization is complete. No absolute roots are returned by discovery. Legacy tools remain unchanged.
+
+## Scoped execution foundation
+
+Owner CLI configures trusted Git URL/branch and Go opt-in per workspace. Fixed Git and Go handlers use explicit capability checks and a bounded striped root lock shared by the scoped runner; permissions are rechecked after waiting. This is in-process serialization only, not an OS sandbox or protection against external processes. Scoped execution is not registered in the live server yet. Session binding, durable audit, root identity hardening and integration tests remain pending.

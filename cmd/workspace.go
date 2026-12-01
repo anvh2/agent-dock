@@ -5,6 +5,7 @@ import (
  "errors"
  "os"
  "path/filepath"
+ "strconv"
 
  registry "github.com/anvh2/agent-dock/internal/store/workspace"
 )
@@ -31,6 +32,11 @@ func runWorkspace(args []string) error {
   capability:=registry.Capability(args[4])
   if args[0]=="grant"{return r.Grant(principal,args[1],capability)}
   return r.Revoke(principal,args[1],capability)
+ case "configure-execution":
+  if len(args)!=5{return errors.New("usage: workspace configure-execution ID GIT_URL GIT_BRANCH ENABLE_GO")}
+  enabled,err:=strconv.ParseBool(args[4])
+  if err!=nil{return err}
+  return r.ConfigureExecution(args[1],registry.ExecutionSettings{GitURL:args[2],GitBranch:args[3],EnableGo:enabled})
  case "remove":
   if len(args)!=2{return errors.New("usage: workspace remove ID")}
   return r.Remove(args[1])
