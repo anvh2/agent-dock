@@ -3,6 +3,7 @@ package oauth
 import (
  "crypto/subtle"
  "html/template"
+ "log"
  "net/http"
  "net/url"
  "strings"
@@ -18,7 +19,7 @@ var approvalPage = template.Must(template.New("approval").Parse(`<!doctype html>
 
 func approvalHeaders(w http.ResponseWriter) {
  w.Header().Set("Cache-Control","no-store")
- w.Header().Set("Referrer-Policy","no-referrer")
+ w.Header().Set("Referrer-Policy","same-origin")
  w.Header().Set("X-Frame-Options","DENY")
  w.Header().Set("X-Content-Type-Options","nosniff")
  w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
@@ -28,20 +29,20 @@ func (h *Handler) showApproval(w http.ResponseWriter,r *http.Request,req service
  id,err:=h.grants.Begin(req,req.RedirectURI)
  if err!=nil { fail(w,400,"invalid_request");return }
  approvalHeaders(w)
- http.SetCookie(w,&http.Cookie{Name:"__Host-dock-approval",Value:id,Path:"/",Secure:true,HttpOnly:true,SameSite:http.SameSiteStrictMode,MaxAge:300})
+ http.SetCookie(w,&http.Cookie{Name:"__Host-dock-approval",Value:id,Path:"/",Secure:true,HttpOnly:true,SameSite:http.SameSiteLaxMode,MaxAge:300})
  w.Header().Set("Content-Type","text/html; charset=utf-8")
  _=approvalPage.Execute(w,struct{ID,Workspace,Client,Redirect string}{id,h.workspace,req.ClientID,req.RedirectURI})
 }
 
 func (h *Handler) decide(w http.ResponseWriter,r *http.Request) {
  approvalHeaders(w)
- if r.Header.Get("Origin")!=h.issuer { fail(w,403,"access_denied");return }
+ if r.Header.Get("Origin")!=h.issuer { log.Printf("oauth approval denied: origin mismatch (missing=%t, null=%t)",r.Header.Get("Origin")=="",r.Header.Get("Origin")=="null"); fail(w,403,"access_denied");return }
  r.Body=http.MaxBytesReader(w,r.Body,8192)
  if err:=r.ParseForm();err!=nil { fail(w,400,"invalid_request");return }
  for _,v:=range r.PostForm { if len(v)!=1 { fail(w,400,"invalid_request");return } }
  id:=r.PostForm.Get("request_id")
  cookie,err:=r.Cookie("__Host-dock-approval")
- if err!=nil || id=="" || subtle.ConstantTimeCompare([]byte(id),[]byte(cookie.Value))!=1 { fail(w,403,"access_denied");return }
+ if err!=nil || id=="" || subtle.ConstantTimeCompare([]byte(id),[]byte(cookie.Value))!=1 { log.Printf("oauth approval denied: browser binding mismatch (cookie missing=%t)",err!=nil); fail(w,403,"access_denied");return }
  var req service.Request
  var code string
  switch r.PostForm.Get("decision") {
@@ -52,8 +53,8 @@ func (h *Handler) decide(w http.ResponseWriter,r *http.Request) {
  default:
   fail(w,400,"invalid_request");return
  }
- if err!=nil { fail(w,403,"access_denied");return }
- http.SetCookie(w,&http.Cookie{Name:"__Host-dock-approval",Path:"/",Secure:true,HttpOnly:true,SameSite:http.SameSiteStrictMode,MaxAge:-1})
+ if err!=nil { log.Print("oauth approval denied: invalid owner secret or expired/consumed request"); fail(w,403,"access_denied");return }
+ http.SetCookie(w,&http.Cookie{Name:"__Host-dock-approval",Path:"/",Secure:true,HttpOnly:true,SameSite:http.SameSiteLaxMode,MaxAge:-1})
  target,err:=url.Parse(req.RedirectURI)
  if err!=nil { fail(w,400,"invalid_request");return }
  q:=target.Query()
