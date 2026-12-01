@@ -16,3 +16,7 @@ SQLite is the durable registry. Separate workspace authorization grants from reg
 - [ ] M2-08: Integration and live acceptance.
 
 Until authorization is implemented, the registry is not connected to HTTP tools. Existing single-workspace behavior is unchanged. Do not use repository registration as an implicit grant. Remote Git pull acceptance from M1 remains outstanding.
+
+## Authorization foundation
+
+Local CLI grants individual READ, GIT_INSPECT, GIT_PULL or GO_EXECUTE capabilities to an issuer/client pair. No implicit capability inheritance. Removing a workspace deletes grants. Re-registering its ID does not restore them. Session-level binding and authenticated MCP wiring are still pending. The registry rejects roots overlapping the private gateway state directory.

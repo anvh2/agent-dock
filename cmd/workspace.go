@@ -10,7 +10,7 @@ import (
 )
 
 func runWorkspace(args []string) error {
- if len(args)==0{return errors.New("usage: agent-dock workspace add ID PATH | list | remove ID")}
+ if len(args)==0{return errors.New("usage: agent-dock workspace add ID PATH | list | remove ID | grant/revoke ID ISSUER CLIENT_ID CAPABILITY")}
  dir,err:=os.UserConfigDir()
  if err!=nil{return err}
  r,err:=registry.Open(filepath.Join(dir,"agent-dock","workspaces.sqlite"))
@@ -25,6 +25,12 @@ func runWorkspace(args []string) error {
   entries,err:=r.List()
   if err!=nil{return err}
   return json.NewEncoder(os.Stdout).Encode(entries)
+ case "grant","revoke":
+  if len(args)!=5{return errors.New("usage: workspace grant/revoke ID ISSUER CLIENT_ID CAPABILITY")}
+  principal:=registry.Principal{Issuer:args[2],ClientID:args[3]}
+  capability:=registry.Capability(args[4])
+  if args[0]=="grant"{return r.Grant(principal,args[1],capability)}
+  return r.Revoke(principal,args[1],capability)
  case "remove":
   if len(args)!=2{return errors.New("usage: workspace remove ID")}
   return r.Remove(args[1])

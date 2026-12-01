@@ -33,7 +33,9 @@ func Open(path string) (*Registry,error) {
  db.SetMaxOpenConns(1)
  for _,q:=range []string{
   "PRAGMA busy_timeout=5000",
+  "PRAGMA foreign_keys=ON",
   "CREATE TABLE IF NOT EXISTS workspaces (id TEXT PRIMARY KEY, root TEXT NOT NULL UNIQUE)",
+  "CREATE TABLE IF NOT EXISTS workspace_grants (workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, issuer TEXT NOT NULL, client_id TEXT NOT NULL, capability TEXT NOT NULL CHECK(capability IN ('READ','GIT_INSPECT','GIT_PULL','GO_EXECUTE')), PRIMARY KEY(workspace_id,issuer,client_id,capability))",
  } {
   if _,err=db.Exec(q);err!=nil{db.Close();return nil,err}
  }
@@ -62,6 +64,12 @@ func (r *Registry) Add(id,path string) error {
  if !validID.MatchString(id)||path==""{return errors.New("invalid workspace ID or root")}
  root,err:=canonical(path)
  if err!=nil{return err}
+ configDir,err:=os.UserConfigDir()
+ if err!=nil{return err}
+ stateDir,err:=filepath.Abs(filepath.Join(configDir,"agent-dock"))
+ if err!=nil{return err}
+ if resolved,e:=filepath.EvalSymlinks(stateDir);e==nil{stateDir=resolved}else if !os.IsNotExist(e){return e}
+ if overlaps(root,stateDir)||overlaps(stateDir,root){return errors.New("workspace overlaps private gateway state")}
  tx,err:=r.db.Begin()
  if err!=nil{return err}
  defer tx.Rollback()
