@@ -7,6 +7,10 @@ import (
 	"errors"
 	"net/http"
  "strings"
+ "database/sql"
+ "path/filepath"
+ "os"
+ _ "modernc.org/sqlite"
  oauthhandler "github.com/anvh2/agent-dock/internal/handler/oauth"
  oauthservice "github.com/anvh2/agent-dock/internal/service/oauth"
 	"time"
@@ -47,14 +51,24 @@ func runHTTP(ctx context.Context, cfg config.Config, server *mcp.Server) error {
 	}, &mcp.StreamableHTTPOptions{Stateless: true})
 	mux := http.NewServeMux()
 	var grants *oauthservice.Service
+ var oauthDB *sql.DB
  if cfg.PublicURL!="" {
  var err error
- grants,err=oauthservice.New(cfg.OwnerSecret)
+ dbPath:=filepath.Join(cfg.Workspace,".agent-dock","oauth.sqlite")
+ if err=os.MkdirAll(filepath.Dir(dbPath),0700);err!=nil{return err}
+ oauthDB,err=sql.Open("sqlite",dbPath)
+ if err!=nil{return err}
+ defer oauthDB.Close()
+ oauthDB.SetMaxOpenConns(1)
+ if _,err=oauthDB.Exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS oauth_clients(id TEXT PRIMARY KEY, redirect_uris TEXT NOT NULL); CREATE TABLE IF NOT EXISTS oauth_sessions(refresh_hash BLOB PRIMARY KEY, client_id TEXT NOT NULL, access_hash BLOB NOT NULL, access_expires_at INTEGER NOT NULL, session_expires_at INTEGER NOT NULL);");err!=nil{return err}
+ grants,err=oauthservice.NewPersistent(cfg.OwnerSecret,oauthDB)
  if err!=nil { return err }
+ registry,err:=oauthservice.NewPersistentRegistry(oauthDB)
+ if err!=nil{return err}
  permissions:="Git status, log and diff; no direct file editing"
  if cfg.GitURL!="" {permissions+="; fast-forward Git synchronization from "+cfg.GitURL+" branch "+cfg.GitBranch}
  if cfg.EnableGoTests {permissions+="; Go build, test and vet (trusted code execution)"}
- oauthhandler.New(oauthservice.NewRegistry(),grants,cfg.PublicURL,cfg.Workspace,permissions).RegisterRoutes(mux)
+ oauthhandler.New(registry,grants,cfg.PublicURL,cfg.Workspace,permissions).RegisterRoutes(mux)
  }
  mux.Handle("/mcp",authenticatedHandler(cfg.Token,cfg.Listen,cfg.PublicURL,grants,handler))
 	srv := &http.Server{

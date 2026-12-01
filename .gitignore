@@ -1,2 +1,5 @@
 /agent-dock
 .env
+
+/.agent-dock/
+/.sandbox/

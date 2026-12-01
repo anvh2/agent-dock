@@ -8,6 +8,7 @@ import (
  "errors"
  "net/url"
  "sync"
+ "database/sql"
  "time"
 )
 
@@ -32,11 +33,34 @@ type Service struct {
  pending map[string]grant
  codes map[string]grant
  sessions map[[32]byte]session
+ db *sql.DB
 }
 
 func New(owner string) (*Service, error) {
  if len(owner) < 32 { return nil, errors.New("owner secret too short") }
  return &Service{owner: sha256.Sum256([]byte(owner)), pending: make(map[string]grant), codes: make(map[string]grant), sessions: make(map[[32]byte]session)}, nil
+}
+
+func NewPersistent(owner string,db *sql.DB) (*Service,error) {
+ s,err:=New(owner)
+ if err!=nil {return nil,err}
+ s.db=db
+ rows,err:=db.Query("SELECT refresh_hash,client_id,access_hash,access_expires_at,session_expires_at FROM oauth_sessions WHERE session_expires_at > ?",time.Now().UnixNano())
+ if err!=nil {return nil,err}
+ defer rows.Close()
+ for rows.Next() {
+  var refresh,access []byte
+  var client string
+  var accessExpiry,expiry int64
+  if err=rows.Scan(&refresh,&client,&access,&accessExpiry,&expiry);err!=nil{return nil,err}
+  if len(refresh)!=32 || len(access)!=32 {return nil,errors.New("invalid persisted OAuth session hash")}
+  var key,accessKey [32]byte
+  copy(key[:],refresh)
+  copy(accessKey[:],access)
+  s.sessions[key]=session{client:client,access:accessKey,accessExpiry:time.Unix(0,accessExpiry),expires:time.Unix(0,expiry)}
+ }
+ if err=rows.Err();err!=nil{return nil,err}
+ return s,nil
 }
 
 func randomID() string {

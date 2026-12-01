@@ -4,6 +4,8 @@ import (
  "errors"
  "net/url"
  "sync"
+ "database/sql"
+ "encoding/json"
 )
 
 type Client struct {
@@ -14,10 +16,27 @@ type Client struct {
 type Registry struct {
  mu sync.RWMutex
  clients map[string]Client
+ db *sql.DB
 }
 
 func NewRegistry() *Registry {
  return &Registry{clients: make(map[string]Client)}
+}
+
+func NewPersistentRegistry(db *sql.DB) (*Registry,error) {
+ r:=NewRegistry()
+ r.db=db
+ rows,err:=db.Query("SELECT id, redirect_uris FROM oauth_clients")
+ if err!=nil {return nil,err}
+ defer rows.Close()
+ for rows.Next() {
+  var c Client
+  var encoded string
+  if err=rows.Scan(&c.ID,&encoded);err!=nil{return nil,err}
+  if err=json.Unmarshal([]byte(encoded),&c.RedirectURIs);err!=nil{return nil,err}
+  r.clients[c.ID]=c
+ }
+ return r,rows.Err()
 }
 
 func (r *Registry) Register(uris []string) (Client,error) {
@@ -30,6 +49,11 @@ func (r *Registry) Register(uris []string) (Client,error) {
  defer r.mu.Unlock()
  if len(r.clients)>=128 { return Client{},errors.New("client registry full") }
  c:=Client{ID:randomID(),RedirectURIs:append([]string(nil),uris...)}
+ if r.db!=nil {
+  data,err:=json.Marshal(c.RedirectURIs)
+  if err!=nil {return Client{},err}
+  if _,err=r.db.Exec("INSERT INTO oauth_clients(id,redirect_uris) VALUES(?,?)",c.ID,string(data));err!=nil{return Client{},err}
+ }
  r.clients[c.ID]=c
  c.RedirectURIs=append([]string(nil),uris...)
  return c,nil

@@ -21,9 +21,10 @@ func TestApprovalAndPKCE(t *testing.T) {
  if _,_,err := s.Approve(id,"wrong"); err == nil { t.Fatal("unauthorized approval") }
  code,approved,err := s.Approve(id,owner)
  if err != nil || approved != req { t.Fatal("approval failed",err) }
- if _,_,err := s.Approve(id,owner); err == nil { t.Fatal("approval replay") }
+ if retry,again,err:=s.Approve(id,owner);err!=nil || retry!=code || again!=req {t.Fatal("approval retry not idempotent",err)}
  if err := s.Redeem(code,"other",req.RedirectURI,verifier); err == nil { t.Fatal("wrong client") }
  if err := s.Redeem(code,req.ClientID,req.RedirectURI,strings.Repeat("c",43)); err == nil { t.Fatal("wrong verifier") }
  if err := s.Redeem(code,req.ClientID,req.RedirectURI,verifier); err != nil { t.Fatal(err) }
  if err := s.Redeem(code,req.ClientID,req.RedirectURI,verifier); err == nil { t.Fatal("code replay") }
+ if _,_,err:=s.Approve(id,owner);err==nil{t.Fatal("redeemed approval replay")}
 }
