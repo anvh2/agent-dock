@@ -17,6 +17,7 @@ type Request struct {
  ClientID string
  RedirectURI string
  Challenge string
+ State string
 }
 
 type grant struct {
@@ -101,4 +102,14 @@ func (s *Service) Redeem(code, clientID, redirectURI, verifier string) error {
  if !ok || !time.Now().Before(g.expires) || g.request.ClientID != clientID || g.request.RedirectURI != redirectURI || subtle.ConstantTimeCompare([]byte(challenge), []byte(g.request.Challenge)) != 1 { return ErrInvalidGrant }
  delete(s.codes,code)
  return nil
+}
+
+ // Deny consumes a pending request without issuing a code.
+func (s *Service) Deny(id string) (Request,error) {
+ s.mu.Lock()
+ defer s.mu.Unlock()
+ g,ok:=s.pending[id]
+ if !ok || !time.Now().Before(g.expires) { return Request{},ErrInvalidGrant }
+ delete(s.pending,id)
+ return g.request,nil
 }

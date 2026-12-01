@@ -13,10 +13,13 @@ type Handler struct {
  registry *service.Registry
  grants *service.Service
  issuer string
+ workspace string
 }
 
-func New(registry *service.Registry, grants *service.Service, issuer string) *Handler {
- return &Handler{registry:registry,grants:grants,issuer:strings.TrimRight(issuer,"/")}
+func New(registry *service.Registry, grants *service.Service, issuer string, workspace ...string) *Handler {
+ h:= &Handler{registry:registry,grants:grants,issuer:strings.TrimRight(issuer,"/")}
+ if len(workspace)>0 { h.workspace=workspace[0] }
+ return h
 }
 
 // RegisterRoutes installs discovery, registration and authorization-request handlers.
@@ -27,6 +30,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
  mux.HandleFunc("GET /.well-known/oauth-authorization-server",h.metadata)
  mux.HandleFunc("POST /oauth/register",h.register)
  mux.HandleFunc("GET /oauth/authorize",h.authorize)
+ mux.HandleFunc("POST /oauth/authorize",h.decide)
 }
 
 func reply(w http.ResponseWriter,status int,value any) {
@@ -70,8 +74,8 @@ func (h *Handler) authorize(w http.ResponseWriter,r *http.Request) {
  q,err:=url.ParseQuery(r.URL.RawQuery)
  if err!=nil { fail(w,400,"invalid_request");return }
  for _,v:=range q { if len(v)!=1 { fail(w,400,"invalid_request");return } }
- req:=service.Request{ClientID:q.Get("client_id"),RedirectURI:q.Get("redirect_uri"),Challenge:q.Get("code_challenge")}
+ req:=service.Request{ClientID:q.Get("client_id"),RedirectURI:q.Get("redirect_uri"),Challenge:q.Get("code_challenge"),State:q.Get("state")}
  if q.Get("response_type")!="code" || q.Get("code_challenge_method")!="S256" || !h.registry.Allows(req.ClientID,req.RedirectURI) || (q.Get("resource")!="" && q.Get("resource")!=h.issuer+"/mcp") { fail(w,400,"invalid_request");return }
- // No pending grant is created until the approval UI can preserve state and bind the browser session.
- fail(w,http.StatusServiceUnavailable,"temporarily_unavailable")
+ if len(req.State)>2048 || h.workspace=="" { fail(w,400,"invalid_request");return }
+ h.showApproval(w,r,req)
 }
