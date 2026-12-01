@@ -12,7 +12,8 @@ import (
 )
 
 func TestPersistentOAuthRestart(t *testing.T) {
- db,err:=sql.Open("sqlite",filepath.Join(t.TempDir(),"oauth.sqlite"))
+ dbPath:=filepath.Join(t.TempDir(),"oauth.sqlite")
+ db,err:=sql.Open("sqlite",dbPath)
  if err!=nil{t.Fatal(err)}
  defer db.Close()
  if _,err=db.Exec("CREATE TABLE oauth_clients(id TEXT PRIMARY KEY,redirect_uris TEXT NOT NULL);CREATE TABLE oauth_sessions(refresh_hash BLOB PRIMARY KEY,client_id TEXT NOT NULL,access_hash BLOB NOT NULL,access_expires_at INTEGER NOT NULL,session_expires_at INTEGER NOT NULL)");err!=nil{t.Fatal(err)}
@@ -31,6 +32,9 @@ func TestPersistentOAuthRestart(t *testing.T) {
  code,_,err:=svc.Approve(id,owner)
  if err!=nil{t.Fatal(err)}
  first,err:=svc.Exchange(code,req.ClientID,req.RedirectURI,verifier)
+ if err!=nil{t.Fatal(err)}
+ if err=db.Close();err!=nil{t.Fatal(err)}
+ db,err=sql.Open("sqlite",dbPath)
  if err!=nil{t.Fatal(err)}
  registry2,err:=NewPersistentRegistry(db)
  if err!=nil || !registry2.Allows(client.ID,req.RedirectURI){t.Fatal("client not restored",err)}
