@@ -15,8 +15,12 @@ func TestPersistentOAuthRestart(t *testing.T) {
  dbPath:=filepath.Join(t.TempDir(),"oauth.sqlite")
  db,err:=sql.Open("sqlite",dbPath)
  if err!=nil{t.Fatal(err)}
- defer db.Close()
- if _,err=db.Exec("CREATE TABLE oauth_clients(id TEXT PRIMARY KEY,redirect_uris TEXT NOT NULL);CREATE TABLE oauth_sessions(refresh_hash BLOB PRIMARY KEY,client_id TEXT NOT NULL,access_hash BLOB NOT NULL,access_expires_at INTEGER NOT NULL,session_expires_at INTEGER NOT NULL)");err!=nil{t.Fatal(err)}
+ for _,statement:=range []string{
+  "CREATE TABLE oauth_clients(id TEXT PRIMARY KEY,redirect_uris TEXT NOT NULL)",
+  "CREATE TABLE oauth_sessions(refresh_hash BLOB PRIMARY KEY,client_id TEXT NOT NULL,access_hash BLOB NOT NULL,access_expires_at INTEGER NOT NULL,session_expires_at INTEGER NOT NULL)",
+ } {
+  if _,err=db.Exec(statement);err!=nil{t.Fatal(err)}
+ }
  owner:=strings.Repeat("s",64)
  registry,err:=NewPersistentRegistry(db)
  if err!=nil{t.Fatal(err)}
@@ -36,6 +40,7 @@ func TestPersistentOAuthRestart(t *testing.T) {
  if err=db.Close();err!=nil{t.Fatal(err)}
  db,err=sql.Open("sqlite",dbPath)
  if err!=nil{t.Fatal(err)}
+ defer db.Close()
  registry2,err:=NewPersistentRegistry(db)
  if err!=nil || !registry2.Allows(client.ID,req.RedirectURI){t.Fatal("client not restored",err)}
  svc2,err:=NewPersistent(owner,db)
@@ -45,7 +50,7 @@ func TestPersistentOAuthRestart(t *testing.T) {
  svc3,err:=NewPersistent(owner,db)
  if err!=nil || svc3.ValidAccess(first.AccessToken) || !svc3.ValidAccess(second.AccessToken){t.Fatal("rotation not durable",err)}
  if _,err=svc3.Refresh(client.ID,first.RefreshToken);err==nil{t.Fatal("refresh replay after restart")}
- svc3.Revoke(client.ID,second.RefreshToken)
+ if err=svc3.Revoke(client.ID,second.RefreshToken);err!=nil{t.Fatal(err)}
  svc4,err:=NewPersistent(owner,db)
  if err!=nil || svc4.ValidAccess(second.AccessToken){t.Fatal("revoke not durable",err)}
 }
