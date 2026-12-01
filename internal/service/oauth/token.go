@@ -86,13 +86,19 @@ func (s *Service) Refresh(client,refresh string) (Tokens,error) {
 }
 
 func (s *Service) ValidAccess(access string) bool {
- if access=="" { return false }
+ _,ok:=s.AccessClient(access)
+ return ok
+}
+
+// AccessClient returns identity only for a currently valid access token.
+func (s *Service) AccessClient(access string) (string,bool) {
+ if access=="" { return "",false }
  key:=sha256.Sum256([]byte(access))
  s.mu.Lock()
  defer s.mu.Unlock()
  now:=time.Now()
- for _,v:=range s.sessions { if v.access==key && now.Before(v.accessExpiry) && now.Before(v.expires) { return true } }
- return false
+ for _,v:=range s.sessions { if v.access==key && now.Before(v.accessExpiry) && now.Before(v.expires) { return v.client,true } }
+ return "",false
 }
 
 func (s *Service) Revoke(client,token string) error {

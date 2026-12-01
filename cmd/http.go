@@ -14,6 +14,8 @@ import (
  _ "modernc.org/sqlite"
  oauthhandler "github.com/anvh2/agent-dock/internal/handler/oauth"
  oauthservice "github.com/anvh2/agent-dock/internal/service/oauth"
+ workspaceauth "github.com/anvh2/agent-dock/internal/service/workspaceauth"
+ workspacestore "github.com/anvh2/agent-dock/internal/store/workspace"
 	"time"
 
 	"github.com/anvh2/agent-dock/config"
@@ -34,14 +36,21 @@ func authenticatedHandler(token,host,issuer string, grants *oauthservice.Service
 		}
 		actual := sha256.Sum256([]byte(r.Header.Get("Authorization")))
 		bearer,ok:=strings.CutPrefix(r.Header.Get("Authorization"),"Bearer ")
- if subtle.ConstantTimeCompare(expected[:], actual[:]) != 1 && !(ok && grants!=nil && grants.ValidAccess(bearer)) {
+ staticOK:=subtle.ConstantTimeCompare(expected[:], actual[:])==1
+ var client string
+ var oauthOK bool
+ if !staticOK && ok && grants!=nil {client,oauthOK=grants.AccessClient(bearer)}
+ if !staticOK && !oauthOK {
 			challenge:="Bearer"
  if issuer!="" { challenge+=` resource_metadata="`+issuer+`/.well-known/oauth-protected-resource/mcp"` }
  w.Header().Set("WWW-Authenticate",challenge)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
+		if oauthOK {
+ r=r.WithContext(workspaceauth.WithPrincipal(r.Context(),workspacestore.Principal{Issuer:issuer,ClientID:client}))
+ }
+ r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
 		next.ServeHTTP(w, r)
 	})
 }

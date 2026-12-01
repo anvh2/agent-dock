@@ -20,3 +20,7 @@ Until authorization is implemented, the registry is not connected to HTTP tools.
 ## Authorization foundation
 
 Local CLI grants individual READ, GIT_INSPECT, GIT_PULL or GO_EXECUTE capabilities to an issuer/client pair. No implicit capability inheritance. Removing a workspace deletes grants. Re-registering its ID does not restore them. Session-level binding and authenticated MCP wiring are still pending. The registry rejects roots overlapping the private gateway state directory.
+
+## Scoped read foundation
+
+HTTP middleware now derives client identity from validated OAuth access tokens; static bearer authentication does not receive a workspace principal. Scoped discovery/read/list/search handlers are implemented but not registered in the running server until session authorization is complete. No absolute roots are returned by discovery. Legacy tools remain unchanged.
