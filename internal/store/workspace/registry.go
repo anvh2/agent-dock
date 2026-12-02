@@ -33,7 +33,7 @@ func Open(path string) (*Registry,error) {
  db,err:=sql.Open("sqlite",(&url.URL{Scheme:"file",Path:path,RawQuery:"_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"}).String())
  if err!=nil{return nil,err}
  db.SetMaxOpenConns(1)
- if err=migrations.Apply(db,"workspace",[]migrations.Step{{Version:1,SQL:migrations.WorkspaceV1}});err!=nil{db.Close();return nil,err}
+ if err=migrations.Apply(db,"workspace",[]migrations.Step{{Version:1,SQL:migrations.WorkspaceV1},{Version:2,SQL:migrations.WorkspaceV2}});err!=nil{db.Close();return nil,err}
  return &Registry{db:db},nil
 }
 
@@ -59,6 +59,8 @@ func (r *Registry) Add(id,path string) error {
  if !validID.MatchString(id)||path==""{return errors.New("invalid workspace ID or root")}
  root,err:=canonical(path)
  if err!=nil{return err}
+ identity,err:=directoryIdentity(root)
+ if err!=nil{return err}
  configDir,err:=os.UserConfigDir()
  if err!=nil{return err}
  stateDir,err:=filepath.Abs(filepath.Join(configDir,"agent-dock"))
@@ -81,7 +83,7 @@ func (r *Registry) Add(id,path string) error {
  err=rows.Err()
  rows.Close()
  if err!=nil{return err}
- if _,err=tx.Exec("INSERT INTO workspaces(id,root) VALUES(?,?)",id,root);err!=nil{return err}
+ if _,err=tx.Exec("INSERT INTO workspaces(id,root,root_identity) VALUES(?,?,?)",id,root,identity);err!=nil{return err}
  return tx.Commit()
 }
 

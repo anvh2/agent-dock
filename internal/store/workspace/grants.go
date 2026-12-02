@@ -37,17 +37,20 @@ func (r *Registry) Revoke(p Principal,id string,c Capability) error {
 func (r *Registry) Resolve(p Principal,id string,c Capability)(Entry,error){
  if !p.Valid() || !validID.MatchString(id) || !c.Valid(){return Entry{},ErrForbidden}
  var e Entry
- query:="SELECT w.id,w.root FROM workspaces w JOIN workspace_grants g ON g.workspace_id=w.id WHERE w.id=? AND g.issuer=? AND g.client_id=? AND g.capability=?"
+ var identity string
+ query:="SELECT w.id,w.root,w.root_identity FROM workspaces w JOIN workspace_grants g ON g.workspace_id=w.id WHERE w.id=? AND g.issuer=? AND g.client_id=? AND g.capability=?"
  args:=[]any{id,p.Issuer,p.ClientID,c}
  if p.SessionID!="" {
   query+=" AND EXISTS (SELECT 1 FROM workspace_session_grants s WHERE s.workspace_id=g.workspace_id AND s.issuer=g.issuer AND s.client_id=g.client_id AND s.capability=g.capability AND s.session_id=?)"
   args=append(args,p.SessionID)
  }
- err:=r.db.QueryRow(query,args...).Scan(&e.ID,&e.Root)
+ err:=r.db.QueryRow(query,args...).Scan(&e.ID,&e.Root,&identity)
  if errors.Is(err,sql.ErrNoRows){return Entry{},ErrForbidden}
  if err!=nil{return Entry{},err}
  root,err:=canonical(e.Root)
  if err!=nil || root!=e.Root{return Entry{},ErrForbidden}
+ actual,err:=directoryIdentity(e.Root)
+ if err!=nil || identity=="" || actual!=identity{return Entry{},ErrForbidden}
  return e,nil
 }
 

@@ -10,3 +10,6 @@ var OAuthV1 string
 
 //go:embed 002_oauth.sql
 var OAuthV2 string
+
+//go:embed 002_workspace.sql
+var WorkspaceV2 string

@@ -3,7 +3,7 @@ package workspace
 import ("time";"errors";"github.com/anvh2/agent-dock/internal/models")
 
 func (r *Registry) BeginAudit(p Principal,id,operation string)(int64,error){
- result,err:=r.db.Exec("INSERT INTO execution_audit(workspace_id,issuer,client_id,operation,started_at,status) VALUES(?,?,?,?,?,?)",id,p.Issuer,p.ClientID,operation,time.Now().UnixNano(),models.ExecutionRunning)
+ result,err:=r.db.Exec("INSERT INTO execution_audit(workspace_id,issuer,client_id,session_id,operation,started_at,status) VALUES(?,?,?,?,?,?,?)",id,p.Issuer,p.ClientID,p.SessionID,operation,time.Now().UnixNano(),models.ExecutionRunning)
  if err!=nil{return 0,err};return result.LastInsertId()
 }
 
