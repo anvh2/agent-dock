@@ -11,12 +11,10 @@ import (
 
  _ "modernc.org/sqlite"
  "github.com/anvh2/agent-dock/db/migrations"
+ "github.com/anvh2/agent-dock/internal/models"
 )
 
-type Entry struct {
- ID string `json:"id"`
- Root string `json:"root"`
-}
+type Entry = models.Workspace
 
 type Registry struct {
  db *sql.DB
