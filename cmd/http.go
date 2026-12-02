@@ -50,7 +50,10 @@ func authenticatedHandler(token,host,issuer string, grants *oauthservice.Service
 			return
 		}
 		if oauthOK {
- r=r.WithContext(workspaceauth.WithPrincipal(r.Context(),workspacestore.Principal{Issuer:issuer,ClientID:client,SessionID:sessionID}))
+ principal:=workspacestore.Principal{Issuer:issuer,ClientID:client,SessionID:sessionID}
+ authCtx:=workspaceauth.WithPrincipal(r.Context(),principal)
+ authCtx=workspaceauth.WithValidator(authCtx,func()bool{c,s,valid:=grants.AccessIdentity(bearer);return valid && c==principal.ClientID && s==principal.SessionID})
+ r=r.WithContext(authCtx)
  }
  r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
 		next.ServeHTTP(w, r)

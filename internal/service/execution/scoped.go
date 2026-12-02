@@ -4,6 +4,7 @@ import (
  "context"
  "errors"
  "hash/fnv"
+ "github.com/anvh2/agent-dock/internal/service/workspaceauth"
 
  registry "github.com/anvh2/agent-dock/internal/store/workspace"
 )
@@ -42,13 +43,14 @@ func (s *Scoped) Run(ctx context.Context,p registry.Principal,id,op string)(Resu
  case <-ctx.Done():return Result{},ctx.Err()
  }
  // Recheck authorization after waiting, before starting any process.
+ if err=workspaceauth.Revalidate(ctx);err!=nil{return Result{},err}
  current,err:=s.registry.Resolve(p,id,capability)
  if err!=nil || current.Root!=entry.Root{return Result{},registry.ErrForbidden}
  settings,err:=s.registry.ExecutionSettings(id)
  if err!=nil{return Result{},errors.New("workspace execution configuration unavailable")}
  if op=="git_pull" && settings.GitURL==""{return Result{},errors.New("Git synchronization disabled")}
  if capability==registry.GoExecute && !settings.EnableGo{return Result{},errors.New("Go execution disabled")}
- if err=ctx.Err();err!=nil{return Result{},err}
+ if err=workspaceauth.Revalidate(ctx);err!=nil{return Result{},err}
  auditID,err:=s.registry.BeginAudit(p,id,op)
  if err!=nil{return Result{},errors.New("execution audit unavailable")}
  result,runErr:=NewRemote(current.Root,settings.GitURL,settings.GitBranch,settings.EnableGo).Run(ctx,op)
