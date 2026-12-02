@@ -9,6 +9,7 @@ import (
  "net/url"
  "sync"
  "database/sql"
+ oauthstore "github.com/anvh2/agent-dock/internal/store/oauth"
  "time"
 )
 
@@ -33,7 +34,7 @@ type Service struct {
  pending map[string]grant
  codes map[string]grant
  sessions map[[32]byte]session
- db *sql.DB
+ store *oauthstore.Store
 }
 
 func New(owner string) (*Service, error) {
@@ -44,22 +45,11 @@ func New(owner string) (*Service, error) {
 func NewPersistent(owner string,db *sql.DB) (*Service,error) {
  s,err:=New(owner)
  if err!=nil {return nil,err}
- s.db=db
- rows,err:=db.Query("SELECT refresh_hash,client_id,access_hash,access_expires_at,session_expires_at FROM oauth_sessions WHERE session_expires_at > ?",time.Now().UnixNano())
- if err!=nil {return nil,err}
- defer rows.Close()
- for rows.Next() {
-  var refresh,access []byte
-  var client string
-  var accessExpiry,expiry int64
-  if err=rows.Scan(&refresh,&client,&access,&accessExpiry,&expiry);err!=nil{return nil,err}
-  if len(refresh)!=32 || len(access)!=32 {return nil,errors.New("invalid persisted OAuth session hash")}
-  var key,accessKey [32]byte
-  copy(key[:],refresh)
-  copy(accessKey[:],access)
-  s.sessions[key]=session{client:client,access:accessKey,accessExpiry:time.Unix(0,accessExpiry),expires:time.Unix(0,expiry)}
- }
- if err=rows.Err();err!=nil{return nil,err}
+ if err=oauthstore.Migrate(db);err!=nil{return nil,err}
+ s.store=oauthstore.New(db)
+ rows,err:=s.store.Sessions(time.Now())
+ if err!=nil{return nil,err}
+ for _,v:=range rows{s.sessions[v.RefreshHash]=session{client:v.ClientID,id:v.ID,access:v.AccessHash,accessExpiry:v.AccessExpiry,expires:v.Expires}}
  return s,nil
 }
 
@@ -143,3 +133,4 @@ func (s *Service) Deny(id string) (Request,error) {
  delete(s.pending,id)
  return g.request,nil
 }
+

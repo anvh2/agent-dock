@@ -14,6 +14,10 @@ import (
  _ "modernc.org/sqlite"
  oauthhandler "github.com/anvh2/agent-dock/internal/handler/oauth"
  oauthservice "github.com/anvh2/agent-dock/internal/service/oauth"
+ workspaceauth "github.com/anvh2/agent-dock/internal/service/workspaceauth"
+ workspacestore "github.com/anvh2/agent-dock/internal/store/workspace"
+ mcphandler "github.com/anvh2/agent-dock/internal/handler/mcp"
+ "github.com/anvh2/agent-dock/internal/service/execution"
 	"time"
 
 	"github.com/anvh2/agent-dock/config"
@@ -34,14 +38,24 @@ func authenticatedHandler(token,host,issuer string, grants *oauthservice.Service
 		}
 		actual := sha256.Sum256([]byte(r.Header.Get("Authorization")))
 		bearer,ok:=strings.CutPrefix(r.Header.Get("Authorization"),"Bearer ")
- if subtle.ConstantTimeCompare(expected[:], actual[:]) != 1 && !(ok && grants!=nil && grants.ValidAccess(bearer)) {
+ staticOK:=subtle.ConstantTimeCompare(expected[:], actual[:])==1
+ var client,sessionID string
+ var oauthOK bool
+ if !staticOK && ok && grants!=nil {client,sessionID,oauthOK=grants.AccessIdentity(bearer)}
+ if !staticOK && !oauthOK {
 			challenge:="Bearer"
  if issuer!="" { challenge+=` resource_metadata="`+issuer+`/.well-known/oauth-protected-resource/mcp"` }
  w.Header().Set("WWW-Authenticate",challenge)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
+		if oauthOK {
+ principal:=workspacestore.Principal{Issuer:issuer,ClientID:client,SessionID:sessionID}
+ authCtx:=workspaceauth.WithPrincipal(r.Context(),principal)
+ authCtx=workspaceauth.WithValidator(authCtx,func()bool{c,s,valid:=grants.AccessIdentity(bearer);return valid && c==principal.ClientID && s==principal.SessionID})
+ r=r.WithContext(authCtx)
+ }
+ r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -78,19 +92,35 @@ func runHTTP(ctx context.Context, cfg config.Config, server *mcp.Server) error {
  for _,statement:=range []string{
   "PRAGMA busy_timeout=5000",
   "PRAGMA journal_mode=WAL",
-  "CREATE TABLE IF NOT EXISTS oauth_clients(id TEXT PRIMARY KEY, redirect_uris TEXT NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS oauth_sessions(refresh_hash BLOB PRIMARY KEY, client_id TEXT NOT NULL, access_hash BLOB NOT NULL, access_expires_at INTEGER NOT NULL, session_expires_at INTEGER NOT NULL)",
  } { if _,err=oauthDB.Exec(statement);err!=nil{return err} }
  grants,err=oauthservice.NewPersistent(cfg.OwnerSecret,oauthDB)
  if err!=nil { return err }
  registry,err:=oauthservice.NewPersistentRegistry(oauthDB)
  if err!=nil{return err}
  permissions:="Git status, log and diff; no direct file editing"
+ if cfg.MultiWorkspace {
+  release,e:=lockWorkspaceServer(stateDir)
+  if e!=nil{return e};defer release()
+  wsRegistry,e:=workspacestore.Open(filepath.Join(stateDir,"workspaces.sqlite"))
+  if e!=nil{return e}
+  defer wsRegistry.Close()
+  if e=wsRegistry.RecoverInterrupted();e!=nil{return e}
+  mcphandler.RegisterScopedRead(server,wsRegistry)
+  mcphandler.RegisterScopedExecution(server,execution.NewScoped(wsRegistry))
+  permissions="Only explicitly owner-bound workspace and session capabilities; no direct file editing"
+ }
  if cfg.GitURL!="" {permissions+="; fast-forward Git synchronization from "+cfg.GitURL+" branch "+cfg.GitBranch}
  if cfg.EnableGoTests {permissions+="; Go build, test and vet (trusted code execution)"}
  oauthhandler.New(registry,grants,cfg.PublicURL,cfg.Workspace,permissions).RegisterRoutes(mux)
  }
- mux.Handle("/mcp",authenticatedHandler(cfg.Token,cfg.Listen,cfg.PublicURL,grants,handler))
+ var endpoint http.Handler=handler
+ if cfg.MultiWorkspace {
+  endpoint=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+   if _,err:=workspaceauth.Principal(r.Context());err!=nil{http.Error(w,"OAuth session required",http.StatusForbidden);return}
+   handler.ServeHTTP(w,r)
+  })
+ }
+ mux.Handle("/mcp",authenticatedHandler(cfg.Token,cfg.Listen,cfg.PublicURL,grants,endpoint))
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){

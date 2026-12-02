@@ -8,6 +8,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "workspace" {
+		if err := runWorkspace(os.Args[2:]); err != nil { log.Fatal(err) }
+		return
+	}
 	if len(os.Args) < 2 || os.Args[1] != "server" {
 		log.Fatal("usage: agent-dock server --workspace PATH")
 	}
