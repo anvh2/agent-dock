@@ -5,18 +5,11 @@ import (
  "encoding/json"
  "errors"
  "time"
+ "github.com/anvh2/agent-dock/internal/models"
 )
 
-type Session struct {
- RefreshHash, AccessHash [32]byte
- ClientID, ID string
- AccessExpiry, Expires time.Time
-}
-
-type Client struct {
- ID string `json:"client_id"`
- RedirectURIs []string `json:"redirect_uris"`
-}
+type Session = models.OAuthSession
+type Client = models.OAuthClient
 
 type Store struct { db *sql.DB }
 
